@@ -190,6 +190,7 @@ class Storage {
 	 * Make sure a dedicated folder exists for new backups. Call it before computing a path to write to.
 	 *
 	 * Nothing happens when a folder is already stored, when the folders are customized or when a host opted out.
+	 * While a legacy root exists, a folder is only created once a move of that root failed, so the move can still happen.
 	 *
 	 * @return void
 	 */
@@ -199,6 +200,11 @@ class Storage {
 		}
 
 		if ( '' === $this->get_uploads_root() ) {
+			return;
+		}
+
+		// Until migrate() has tried to move it, the legacy root, which carries the rules, keeps receiving the writes.
+		if ( $this->has_legacy_root() && 'fallback' !== $this->get_state()['state'] ) {
 			return;
 		}
 

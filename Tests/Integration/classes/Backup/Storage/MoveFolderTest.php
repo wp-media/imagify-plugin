@@ -147,6 +147,27 @@ class MoveFolderTest extends TestCase {
 	}
 
 	/**
+	 * A write before the first migration leaves the legacy folder alone, so the move still happens afterwards.
+	 */
+	public function testWriteBeforeMigrationDoesNotBlockTheMove() {
+		list( $id, $hash ) = $this->create_legacy_attachment();
+
+		$legacy_path = ( new WP( $id ) )->get_media()->get_raw_backup_path();
+
+		$this->storage->prepare_for_write();
+		imagify_backup_dir_is_writable();
+
+		$this->assertFalse( get_option( Storage::DIR_OPTION ) );
+		$this->assertSame( [], glob( $this->storage->get_uploads_root() . 'imagify-backup-*' ) );
+		$this->assertSame( $legacy_path, ( new WP( $id ) )->get_media()->get_raw_backup_path() );
+
+		$this->assertSame( 'moved', $this->storage->migrate() );
+		$this->assertStringContainsString( $this->storage->get_dir_name(), ( new WP( $id ) )->get_media()->get_raw_backup_path() );
+		$this->assertDirectoryDoesNotExist( $this->storage->get_legacy_root() );
+		$this->assertRestoreWorks( $id, $hash );
+	}
+
+	/**
 	 * The path is resolved against the new folder in the request that moved it.
 	 */
 	public function testPathChangesInTheSameRequest() {
@@ -203,6 +224,8 @@ class MoveFolderTest extends TestCase {
 
 		$legacy_path = ( new WP( $id ) )->get_media()->get_raw_backup_path();
 
+		// A failed move is what allows a dedicated folder next to the legacy one.
+		update_option( Storage::STATE_OPTION, [ 'state' => 'fallback', 'code' => 'rename_failed' ] );
 		$this->storage->prepare_for_write();
 
 		$media = ( new WP( $id ) )->get_media();
