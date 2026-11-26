@@ -42,7 +42,8 @@ class FolderRules {
 		$filesystem = imagify_get_filesystem();
 		$dir        = trailingslashit( $dir );
 
-		if ( ! $filesystem->is_dir( $dir ) || ! $filesystem->is_writable( $dir ) ) {
+		// No writability pre-check: is_writable() can be wrong on some mounts, a failed write is reported anyway.
+		if ( ! $filesystem->is_dir( $dir ) ) {
 			return false;
 		}
 

@@ -36,7 +36,7 @@ class MigrateTest extends TestCase {
 	public function set_up() {
 		parent::set_up();
 
-		$this->base   = trailingslashit( get_temp_dir() ) . 'storage-fixture-' . uniqid() . '/';
+		$this->base   = trailingslashit( wp_upload_dir()['basedir'] ) . 'storage-fixture-' . uniqid() . '/';
 
 		wp_mkdir_p( $this->base );
 		delete_option( Storage::STATE_OPTION );
@@ -70,55 +70,202 @@ class MigrateTest extends TestCase {
 	}
 
 	/**
-	 * Both roots get the rules, and the version advances.
+	 * Lists the dedicated folders in the fixtures.
+	 *
+	 * @return string[]
 	 */
-	public function testAppliesRulesToBothRootsAndAdvancesVersion() {
+	private function dedicated_dirs(): array {
+		return glob( $this->base . 'imagify-backup-*', GLOB_ONLYDIR );
+	}
+
+	/**
+	 * The legacy folder is renamed to the dedicated one, which stays traversable and keeps its files.
+	 */
+	public function testMovesLegacyRootToDedicatedFolder() {
 		$legacy  = $this->make_root( 'backup' );
-		$custom  = $this->make_root( 'custom' );
-		$storage = new StorageDouble( $legacy, $custom );
-		$rules   = new FolderRules();
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		wp_mkdir_p( $legacy . '2026/11' );
+		file_put_contents( $legacy . '2026/11/x.jpg', 'original' );
 
 		$this->assertFalse( $storage->is_current() );
-		$this->assertSame( 'fallback', $storage->migrate() );
-		$this->assertTrue( $rules->has_rules( $legacy ) );
-		$this->assertTrue( $rules->has_rules( $custom ) );
+		$this->assertSame( 'moved', $storage->migrate() );
+
+		$name   = $storage->get_dir_name();
+		$target = $this->base . $name . '/';
+
+		$this->assertStringStartsWith( 'imagify-backup-', $name );
+		$this->assertDirectoryDoesNotExist( $legacy );
+		$this->assertNotSame( 0, fileperms( $target ) & 0111, 'The folder must stay traversable.' );
+		$this->assertSame( 'original', file_get_contents( $target . '2026/11/x.jpg' ) );
+		$this->assertTrue( ( new FolderRules() )->has_rules( $target ) );
+		$this->assertSame( $target, $storage->get_root() );
 		$this->assertTrue( $storage->is_current() );
-		$this->assertSame( 'not_moved', $storage->get_state()['code'] );
+		$this->assertSame( 'moved', $storage->get_state()['state'] );
+	}
+
+	/**
+	 * A failed rename keeps the legacy tree with its rules, and new backups get a dedicated folder.
+	 */
+	public function testFailedRenameKeepsLegacyAndCreatesDedicatedFolder() {
+		$legacy                = $this->make_root( 'backup' );
+		$custom                = $this->make_root( 'custom' );
+		$storage               = new StorageDouble( $this->base, $custom );
+		$storage->rename_fails = true;
+		$failures              = 0;
+
+		add_action(
+			'imagify_backup_folder_move_failed',
+			function ( $code ) use ( &$failures ) {
+				$this->assertSame( 'rename_failed', $code );
+				++$failures;
+			}
+		);
+
+		$this->assertSame( 'fallback', $storage->migrate() );
+		$this->assertSame( 'rename_failed', $storage->get_state()['code'] );
+		$this->assertSame( 1, $failures );
+		$this->assertTrue( ( new FolderRules() )->has_rules( $legacy ) );
+		$this->assertTrue( ( new FolderRules() )->has_rules( $custom ) );
+		$this->assertCount( 1, $this->dedicated_dirs() );
+		$this->assertTrue( ( new FolderRules() )->has_rules( $this->dedicated_dirs()[0] ) );
+		$this->assertSame( basename( $this->dedicated_dirs()[0] ), $storage->get_dir_name() );
+		$this->assertTrue( $storage->has_legacy_fallback() );
+		$this->assertTrue( $storage->is_current() );
+
+		remove_all_actions( 'imagify_backup_folder_move_failed' );
+	}
+
+	/**
+	 * An existing dedicated folder with content is never merged nor overwritten.
+	 */
+	public function testExistingDedicatedFolderIsNotMerged() {
+		$legacy = $this->make_root( 'backup' );
+		$target = $this->make_root( 'imagify-backup-abc123' );
+
+		file_put_contents( $legacy . 'old.jpg', 'old' );
+		file_put_contents( $target . 'new.jpg', 'new' );
+		update_option( Storage::DIR_OPTION, 'imagify-backup-abc123' );
+
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		$this->assertSame( 'fallback', $storage->migrate() );
+		$this->assertSame( 'target_exists', $storage->get_state()['code'] );
+		$this->assertSame( 'old', file_get_contents( $legacy . 'old.jpg' ) );
+		$this->assertSame( 'new', file_get_contents( $target . 'new.jpg' ) );
+		$this->assertTrue( ( new FolderRules() )->has_rules( $legacy ) );
+	}
+
+	/**
+	 * A dedicated folder holding only the files Imagify puts in a new one is replaced by the move.
+	 */
+	public function testPlaceholderDedicatedFolderIsReplacedByTheMove() {
+		$legacy = $this->make_root( 'backup' );
+		$target = $this->make_root( 'imagify-backup-abc123' );
+
+		file_put_contents( $legacy . 'old.jpg', 'old' );
+		( new FolderRules() )->write( $target );
+		update_option( Storage::DIR_OPTION, 'imagify-backup-abc123' );
+
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		$this->assertSame( 'moved', $storage->migrate() );
+		$this->assertSame( 'old', file_get_contents( $target . 'old.jpg' ) );
+		$this->assertDirectoryDoesNotExist( $legacy );
+	}
+
+	/**
+	 * A stream wrapper location is never renamed.
+	 */
+	public function testStreamLocationIsNotMoved() {
+		$storage = new class( 'php://memory/', $this->base . 'custom/' ) extends StorageDouble {
+			/**
+			 * Pretend the legacy folder exists.
+			 *
+			 * @return bool
+			 */
+			public function has_legacy_root(): bool {
+				return true;
+			}
+		};
+
+		$this->assertSame( 'fallback', $storage->migrate() );
+		$this->assertSame( 'stream', $storage->get_state()['code'] );
+		$this->assertSame( '', $storage->get_dir_name() );
+	}
+
+	/**
+	 * The real rename fails quietly.
+	 */
+	public function testRealRenameFailureIsQuiet() {
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		$this->assertFalse( $storage->real_rename( $this->base . 'missing', $this->base . 'target' ) );
 	}
 
 	/**
 	 * With no folder to protect, the run is terminal and nothing is created.
 	 */
 	public function testFreshInstallCreatesNothing() {
-		$storage = new StorageDouble( $this->base . 'backup/', $this->base . 'custom/' );
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
 
 		$this->assertSame( 'fresh', $storage->migrate() );
 		$this->assertTrue( $storage->is_current() );
 		$this->assertDirectoryDoesNotExist( $this->base . 'backup' );
 		$this->assertDirectoryDoesNotExist( $this->base . 'custom' );
+		$this->assertSame( [], $this->dedicated_dirs() );
+		$this->assertFalse( get_option( Storage::DIR_OPTION ) );
+		$this->assertSame( $this->base . 'backup/', $storage->get_root() );
 	}
 
 	/**
-	 * The kill switch skips any reorganization but keeps the rules.
+	 * The dedicated folder is only created by the first write.
+	 */
+	public function testDedicatedFolderIsCreatedByTheFirstWrite() {
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		$storage->migrate();
+		$this->assertSame( $this->base . 'backup/', $storage->get_root() );
+
+		$storage->prepare_for_write();
+
+		$this->assertCount( 1, $this->dedicated_dirs() );
+		$this->assertSame( $this->dedicated_dirs()[0] . '/', $storage->get_root() );
+		$this->assertTrue( ( new FolderRules() )->has_rules( $this->dedicated_dirs()[0] ) );
+
+		$name = $storage->get_dir_name();
+		$storage->prepare_for_write();
+
+		$this->assertSame( $name, $storage->get_dir_name() );
+		$this->assertCount( 1, $this->dedicated_dirs() );
+	}
+
+	/**
+	 * The kill switch skips any reorganization but keeps the rules, and writes stay in the legacy folder.
 	 */
 	public function testKillSwitchStillWritesRules() {
 		add_filter( 'imagify_backup_folder_move', '__return_false' );
 
 		$legacy  = $this->make_root( 'backup' );
-		$storage = new StorageDouble( $legacy, $this->base . 'custom/' );
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
 
 		$this->assertSame( 'disabled', $storage->migrate() );
 		$this->assertTrue( ( new FolderRules() )->has_rules( $legacy ) );
 		$this->assertTrue( $storage->is_current() );
+
+		$storage->prepare_for_write();
+
+		$this->assertSame( [], $this->dedicated_dirs() );
+		$this->assertSame( $legacy, $storage->get_root() );
 	}
 
 	/**
-	 * A customized folder only gets the rules.
+	 * A customized folder only gets the rules, and writes stay there.
 	 */
 	public function testFilteredFolderGetsRules() {
 		$legacy   = $this->make_root( 'backup' );
 		$filtered = $this->make_root( 'elsewhere' );
-		$storage  = new StorageDouble( $legacy, $this->base . 'custom/' );
+		$storage  = new StorageDouble( $this->base, $this->base . 'custom/' );
 
 		add_filter(
 			'imagify_backup_directory',
@@ -130,6 +277,11 @@ class MigrateTest extends TestCase {
 		$this->assertSame( 'filtered', $storage->migrate() );
 		$this->assertTrue( ( new FolderRules() )->has_rules( $filtered ) );
 		$this->assertFalse( ( new FolderRules() )->has_rules( $legacy ) );
+		$this->assertDirectoryExists( $legacy );
+
+		$storage->prepare_for_write();
+
+		$this->assertSame( [], $this->dedicated_dirs() );
 	}
 
 	/**
@@ -140,7 +292,8 @@ class MigrateTest extends TestCase {
 
 		mkdir( $legacy . '.htaccess' ); // A folder where the file should be.
 
-		$storage = new StorageDouble( $legacy, $this->base . 'custom/' );
+		$storage               = new StorageDouble( $this->base, $this->base . 'custom/' );
+		$storage->rename_fails = true;
 
 		$this->assertSame( 'fallback', $storage->migrate() );
 		$this->assertFalse( $storage->is_current() );
@@ -162,7 +315,7 @@ class MigrateTest extends TestCase {
 	 */
 	public function testHeldLockIsPending() {
 		$legacy  = $this->make_root( 'backup' );
-		$storage = new StorageDouble( $legacy, $this->base . 'custom/' );
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
 
 		set_transient( Storage::LOCK_TRANSIENT, time(), Storage::LOCK_TTL );
 
@@ -170,19 +323,51 @@ class MigrateTest extends TestCase {
 		$this->assertFalse( ( new FolderRules() )->has_rules( $legacy ) );
 		$this->assertFalse( $storage->is_current() );
 		$this->assertFalse( get_option( Storage::STATE_OPTION ) );
+		$this->assertDirectoryExists( $legacy );
 	}
 
 	/**
 	 * An expired lock does not block.
 	 */
 	public function testExpiredLockDoesNotBlock() {
-		$legacy  = $this->make_root( 'backup' );
-		$storage = new StorageDouble( $legacy, $this->base . 'custom/' );
+		$this->make_root( 'backup' );
+
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
 
 		set_transient( Storage::LOCK_TRANSIENT, time() - Storage::LOCK_TTL - 1, Storage::LOCK_TTL );
 
-		$this->assertSame( 'fallback', $storage->migrate() );
+		$this->assertSame( 'moved', $storage->migrate() );
 		$this->assertTrue( $storage->is_current() );
+	}
+
+	/**
+	 * A folder left by a previous install is found again and stored explicitly, rules first, then lexical order.
+	 */
+	public function testRediscoversDedicatedFolder() {
+		$this->make_root( 'imagify-backup-bbb' );
+		$ruled = $this->make_root( 'imagify-backup-ccc' );
+		$this->make_root( 'imagify-backup-aaa' );
+
+		( new FolderRules() )->write( $ruled );
+
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		$this->assertSame( 'moved', $storage->migrate() );
+		$this->assertSame( 'imagify-backup-ccc', get_option( Storage::DIR_OPTION ) );
+	}
+
+	/**
+	 * Without the rules marker anywhere, the lexical order decides.
+	 */
+	public function testRediscoveryFallsBackToLexicalOrder() {
+		$this->make_root( 'imagify-backup-bbb' );
+		$this->make_root( 'imagify-backup-aaa' );
+
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
+
+		$storage->migrate();
+
+		$this->assertSame( 'imagify-backup-aaa', get_option( Storage::DIR_OPTION ) );
 	}
 
 	/**
@@ -190,7 +375,7 @@ class MigrateTest extends TestCase {
 	 */
 	public function testEnsuresRulesForPathAndBuildsNeutralPath() {
 		$legacy  = $this->make_root( 'backup' );
-		$storage = new StorageDouble( $legacy, $this->base . 'custom/' );
+		$storage = new StorageDouble( $this->base, $this->base . 'custom/' );
 
 		wp_mkdir_p( $legacy . '2026/11' );
 

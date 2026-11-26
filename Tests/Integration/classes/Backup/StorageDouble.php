@@ -7,16 +7,16 @@ use Imagify\Backup\FolderRules;
 use Imagify\Backup\Storage;
 
 /**
- * Storage pointing at folders chosen by the test, so the real uploads directory is left alone.
+ * Storage working in folders chosen by the test, so the real uploads directory is left alone.
  */
 class StorageDouble extends Storage {
 
 	/**
-	 * Folder standing for the legacy root.
+	 * Folder standing for the uploads directory.
 	 *
 	 * @var string
 	 */
-	private $legacy;
+	private $uploads;
 
 	/**
 	 * Folder standing for the custom folders root.
@@ -26,23 +26,30 @@ class StorageDouble extends Storage {
 	private $custom;
 
 	/**
+	 * Whether the folder rename must fail.
+	 *
+	 * @var bool
+	 */
+	public $rename_fails = false;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param string $legacy Legacy root, with a trailing slash.
-	 * @param string $custom Custom folders root, with a trailing slash.
+	 * @param string $uploads Uploads folder, with a trailing slash.
+	 * @param string $custom  Custom folders root, with a trailing slash.
 	 */
-	public function __construct( string $legacy, string $custom ) {
+	public function __construct( string $uploads, string $custom ) {
 		parent::__construct( new FolderRules() );
 
-		$this->legacy = $legacy;
-		$this->custom = $custom;
+		$this->uploads = $uploads;
+		$this->custom  = $custom;
 	}
 
 	/**
 	 * {@inheritDoc}
 	 */
-	public function get_legacy_root(): string {
-		return $this->legacy;
+	public function get_uploads_root(): string {
+		return $this->uploads;
 	}
 
 	/**
@@ -50,5 +57,27 @@ class StorageDouble extends Storage {
 	 */
 	public function get_custom_folders_root(): string {
 		return $this->custom;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param string $from Source folder.
+	 * @param string $to   Destination folder.
+	 */
+	protected function rename_dir( string $from, string $to ): bool {
+		return ! $this->rename_fails && parent::rename_dir( $from, $to );
+	}
+
+	/**
+	 * Expose the real rename.
+	 *
+	 * @param string $from Source folder.
+	 * @param string $to   Destination folder.
+	 *
+	 * @return bool
+	 */
+	public function real_rename( string $from, string $to ): bool {
+		return parent::rename_dir( $from, $to );
 	}
 }

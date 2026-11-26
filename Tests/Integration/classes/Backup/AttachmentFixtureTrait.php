@@ -18,31 +18,45 @@ trait AttachmentFixtureTrait {
 	private $fixture_ids = [];
 
 	/**
-	 * Create an image attachment.
+	 * Create an image attachment, without going through the upload hooks.
 	 *
 	 * @param int $author_id Post author, 0 to keep the default.
 	 *
 	 * @return int
 	 */
 	private function create_image_attachment( int $author_id = 0 ): int {
-		$file  = trailingslashit( get_temp_dir() ) . 'fixture-' . uniqid() . '.jpg';
-		$image = imagecreatetruecolor( 120, 80 );
+		$uploads  = wp_upload_dir();
+		$filename = trailingslashit( $uploads['subdir'] ? ltrim( $uploads['subdir'], '/' ) : '' ) . 'fixture-' . uniqid() . '.jpg';
+		$path     = trailingslashit( $uploads['basedir'] ) . $filename;
+		$image    = imagecreatetruecolor( 120, 80 );
 
-		imagejpeg( $image, $file );
+		wp_mkdir_p( dirname( $path ) );
+		imagejpeg( $image, $path );
 		imagedestroy( $image );
 
-		$attachment_id = $this->factory()->attachment->create_upload_object( $file );
-
-		wp_delete_file( $file );
+		$args = [
+			'file'           => $filename,
+			'post_mime_type' => 'image/jpeg',
+			'post_status'    => 'inherit',
+		];
 
 		if ( $author_id ) {
-			wp_update_post(
-				[
-					'ID'          => $attachment_id,
-					'post_author' => $author_id,
-				]
-			);
+			$args['post_author'] = $author_id;
 		}
+
+		$attachment_id = $this->factory()->attachment->create_object( $args );
+
+		update_post_meta( $attachment_id, '_wp_attached_file', $filename );
+		update_post_meta(
+			$attachment_id,
+			'_wp_attachment_metadata',
+			[
+				'file'   => $filename,
+				'width'  => 120,
+				'height' => 80,
+				'sizes'  => [],
+			]
+		);
 
 		$this->fixture_ids[] = $attachment_id;
 

@@ -155,19 +155,42 @@ function imagify_has_attachments_without_required_metadata( $reset = false ) {
 }
 
 /**
+ * Get the Imagify backup storage service.
+ *
+ * @return \Imagify\Backup\Storage|null Null when the container is not available.
+ */
+function imagify_get_backup_storage() {
+	$container = wpm_apply_filters_typed( '?object', 'imagify_container', null );
+
+	if ( ! $container || ! method_exists( $container, 'get' ) ) {
+		return null;
+	}
+
+	return $container->get( \Imagify\Backup\Storage::class );
+}
+
+/**
  * Get the path to the backups directory.
  *
  * @since  1.6.8
  * @author Grégory Viguier
  *
  * @param  bool $bypass_error True to return the path even if there is an error. This is used when we want to display this path in a message for example.
+ * @param  bool $reset        Internal. True to clear the paths kept in memory, nothing is returned then.
  * @return string|bool        Path to the backups directory. False on failure.
  */
-function get_imagify_backup_dir_path( $bypass_error = false ) {
-	static $backup_dir;
+function get_imagify_backup_dir_path( $bypass_error = false, $reset = false ) {
+	static $backup_dirs = [];
 
-	if ( isset( $backup_dir ) ) {
-		return $backup_dir;
+	if ( $reset ) {
+		$backup_dirs = [];
+		return false;
+	}
+
+	$blog_id = get_current_blog_id();
+
+	if ( isset( $backup_dirs[ $blog_id ] ) ) {
+		return $backup_dirs[ $blog_id ];
 	}
 
 	$upload_basedir = get_imagify_upload_basedir( $bypass_error );
@@ -176,7 +199,8 @@ function get_imagify_backup_dir_path( $bypass_error = false ) {
 		return false;
 	}
 
-	$backup_dir = $upload_basedir . 'backup/';
+	$storage    = imagify_get_backup_storage();
+	$backup_dir = $storage ? $storage->get_root() : $upload_basedir . 'backup/';
 
 	/**
 	 * Filter the backup directory path.
@@ -187,6 +211,8 @@ function get_imagify_backup_dir_path( $bypass_error = false ) {
 	*/
 	$backup_dir = apply_filters( 'imagify_backup_directory', $backup_dir );
 	$backup_dir = imagify_get_filesystem()->normalize_dir_path( $backup_dir );
+
+	$backup_dirs[ $blog_id ] = $backup_dir;
 
 	return $backup_dir;
 }
@@ -200,6 +226,12 @@ function get_imagify_backup_dir_path( $bypass_error = false ) {
  * @return bool
  */
 function imagify_backup_dir_is_writable() {
+	$storage = imagify_get_backup_storage();
+
+	if ( $storage ) {
+		$storage->prepare_for_write();
+	}
+
 	return imagify_get_filesystem()->make_dir( get_imagify_backup_dir_path() );
 }
 
@@ -220,7 +252,19 @@ function get_imagify_attachment_backup_path( $file_path ) {
 		return false;
 	}
 
-	return preg_replace( '@^' . preg_quote( $upload_basedir, '@' ) . '@', $backup_dir, $file_path );
+	$backup_path = preg_replace( '@^' . preg_quote( $upload_basedir, '@' ) . '@', $backup_dir, $file_path );
+	$storage     = imagify_get_backup_storage();
+
+	// Backups made before the dedicated folder existed stay where they are.
+	if ( $storage && $storage->has_legacy_fallback() && ! imagify_get_filesystem()->exists( $backup_path ) ) {
+		$legacy_path = preg_replace( '@^' . preg_quote( $upload_basedir, '@' ) . '@', $storage->get_legacy_root(), $file_path );
+
+		if ( imagify_get_filesystem()->exists( $legacy_path ) ) {
+			return $legacy_path;
+		}
+	}
+
+	return $backup_path;
 }
 
 /**

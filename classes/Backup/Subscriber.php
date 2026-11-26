@@ -208,6 +208,11 @@ class Subscriber implements SubscriberInterface {
 			return true;
 		}
 
+		// The legacy folder stays reachable by the server as long as it exists.
+		if ( $this->storage->has_legacy_root() ) {
+			return true;
+		}
+
 		return is_dir( $this->storage->get_custom_folders_root() );
 	}
 

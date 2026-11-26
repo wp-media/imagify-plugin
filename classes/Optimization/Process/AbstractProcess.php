@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Optimization\Process;
 
 use Imagify_Filesystem;
+use Imagify\Backup\Storage;
 use Imagify\Deprecated\Traits\Optimization\Process\AbstractProcessDeprecatedTrait;
 use Imagify\Job\MediaOptimization;
 use Imagify\Optimization\Data\DataInterface;
@@ -704,6 +705,8 @@ abstract class AbstractProcess implements ProcessInterface {
 				);
 			} else {
 				if ( ! $next_gen && $this->can_backup( $size ) ) {
+					$this->prepare_backup_storage();
+
 					$backup_preexisted = $this->filesystem->exists( $media->get_raw_backup_path() );
 				}
 
@@ -796,6 +799,19 @@ abstract class AbstractProcess implements ProcessInterface {
 		$this->filesystem->move( $file->get_path(), $destination_path, true );
 
 		return $data;
+	}
+
+	/**
+	 * Make sure the folder where the backup is going to be written exists.
+	 *
+	 * @return void
+	 */
+	private function prepare_backup_storage(): void {
+		$container = wpm_apply_filters_typed( '?object', 'imagify_container', null );
+
+		if ( $container && method_exists( $container, 'get' ) ) {
+			$container->get( Storage::class )->prepare_for_write();
+		}
 	}
 
 	/**

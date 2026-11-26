@@ -26,7 +26,14 @@ class FailedOptimizationBackupTest extends TestCase {
 	private $attachment_ids = [];
 
 	/**
-	 * Prepares the settings: backup on, auto-optimization and resizing off.
+	 * Settings changed by the test, with their original values.
+	 *
+	 * @var array
+	 */
+	private $original_options = [];
+
+	/**
+	 * Prepares the settings: backup on, resizing off.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -35,8 +42,13 @@ class FailedOptimizationBackupTest extends TestCase {
 			$this->markTestSkipped( 'GD is required to generate the fixtures.' );
 		}
 
+		foreach ( [ 'backup', 'resize_larger', 'resize_larger_w' ] as $option ) {
+			$this->original_options[ $option ] = get_imagify_option( $option );
+		}
+
 		update_imagify_option( 'backup', 1 );
-		update_imagify_option( 'auto_optimize', 0 );
+		// Uploads must not be optimized by the auto-optimization: the settings themselves stay untouched.
+		add_filter( 'imagify_auto_optimize_attachment', '__return_false' );
 		update_imagify_option( 'resize_larger', 0 );
 	}
 
@@ -51,9 +63,14 @@ class FailedOptimizationBackupTest extends TestCase {
 
 		$this->attachment_ids = [];
 
+		foreach ( $this->original_options as $option => $value ) {
+			update_imagify_option( $option, $value );
+		}
+
 		remove_all_filters( 'pre_imagify_request' );
 		remove_all_filters( 'pre_http_request' );
 		remove_all_filters( 'imagify_contexts_owning_backups' );
+		remove_all_filters( 'imagify_auto_optimize_attachment' );
 
 		parent::tear_down();
 	}
@@ -101,7 +118,7 @@ class FailedOptimizationBackupTest extends TestCase {
 		$backup  = $process->get_media()->get_raw_backup_path();
 		$result  = $process->optimize_size( 'full', 0 );
 
-		$this->assertSame( 'already_optimized', $result['status'] );
+		$this->assertSame( 'already_optimized', $result['status'], (string) ( $result['error'] ?? '' ) );
 		$this->assertFileExists( $backup );
 	}
 
