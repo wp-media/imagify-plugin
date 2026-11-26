@@ -1,0 +1,229 @@
+<?php
+declare(strict_types=1);
+
+namespace Imagify\Backup;
+
+use Imagify\EventManagement\SubscriberInterface;
+use Imagify\Notices\Notices;
+
+/**
+ * Hooks of the Backup module: folder rules upkeep, backup preview and the server rules notice.
+ */
+class Subscriber implements SubscriberInterface {
+
+	/**
+	 * ID of the dismissible notice.
+	 *
+	 * @var string
+	 */
+	const NOTICE_ID = 'backup-folder-rules';
+
+	/**
+	 * Hook of the ActionScheduler action running the upkeep.
+	 *
+	 * @var string
+	 */
+	const SCHEDULER_HOOK = 'imagify_backup_storage_upgrade';
+
+	/**
+	 * Transient set once the upkeep has been enqueued.
+	 *
+	 * @var string
+	 */
+	const QUEUED_TRANSIENT = 'imagify_backup_storage_queued';
+
+	/**
+	 * Storage service.
+	 *
+	 * @var Storage
+	 */
+	private $storage;
+
+	/**
+	 * Preview service.
+	 *
+	 * @var Preview
+	 */
+	private $preview;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param Storage $storage Storage service.
+	 * @param Preview $preview Preview service.
+	 */
+	public function __construct( Storage $storage, Preview $preview ) {
+		$this->storage = $storage;
+		$this->preview = $preview;
+	}
+
+	/**
+	 * Returns an array of events that this subscriber wants to listen to.
+	 *
+	 * @return array
+	 */
+	public static function get_subscribed_events(): array {
+		return [
+			// @action
+			'admin_init'                     => [ 'maybe_run_upkeep', 20 ],
+			// @action
+			'init'                           => [ 'maybe_enqueue_upkeep', 20 ],
+			// @action
+			'imagify_upgrade'                => [ 'run_upkeep', 10, 0 ],
+			// @action
+			'imagify_activation'             => 'run_upkeep',
+			// @action
+			self::SCHEDULER_HOOK             => 'run_upkeep',
+			// @action
+			'wp_ajax_imagify_backup_preview' => 'serve_preview',
+			// @action
+			'admin_notices'                  => 'maybe_display_notice',
+			// @filter
+			'imagify_notices'                => 'register_notice',
+		];
+	}
+
+	/**
+	 * Run the upkeep from the admin, for users managing Imagify, when the stored version is stale.
+	 *
+	 * @return void
+	 */
+	public function maybe_run_upkeep(): void {
+		if ( wp_doing_ajax() || ! is_user_logged_in() || $this->storage->is_current() ) {
+			return;
+		}
+
+		if ( ! imagify_get_context( 'wp' )->current_user_can( 'manage' ) ) {
+			return;
+		}
+
+		$this->storage->migrate();
+	}
+
+	/**
+	 * Enqueue the upkeep for sites where nobody logs in. This never does the work itself.
+	 *
+	 * @return void
+	 */
+	public function maybe_enqueue_upkeep(): void {
+		if ( $this->storage->is_current() || ! did_action( 'action_scheduler_init' ) ) {
+			return;
+		}
+
+		if ( ! function_exists( 'as_enqueue_async_action' ) || ! function_exists( 'as_has_scheduled_action' ) ) {
+			return;
+		}
+
+		if ( get_transient( self::QUEUED_TRANSIENT ) ) {
+			return;
+		}
+
+		set_transient( self::QUEUED_TRANSIENT, 1, HOUR_IN_SECONDS );
+
+		if ( as_has_scheduled_action( self::SCHEDULER_HOOK, [], 'imagify' ) ) {
+			return;
+		}
+
+		as_enqueue_async_action( self::SCHEDULER_HOOK, [], 'imagify' );
+	}
+
+	/**
+	 * Run the upkeep.
+	 *
+	 * @return void
+	 */
+	public function run_upkeep(): void {
+		$this->storage->migrate();
+	}
+
+	/**
+	 * Serve the backup preview.
+	 *
+	 * @return void
+	 */
+	public function serve_preview(): void {
+		$this->preview->serve();
+	}
+
+	/**
+	 * Make the notice dismissible through the regular dismiss mechanism.
+	 *
+	 * @param array $notice_ids Notice IDs.
+	 *
+	 * @return array
+	 */
+	public function register_notice( $notice_ids ): array {
+		$notice_ids   = (array) $notice_ids;
+		$notice_ids[] = self::NOTICE_ID;
+
+		return $notice_ids;
+	}
+
+	/**
+	 * Print the recommended server rules on nginx, for the folders the Apache and IIS rules cannot cover.
+	 *
+	 * @return void
+	 */
+	public function maybe_display_notice(): void {
+		if ( ! $this->should_display_notice() ) {
+			return;
+		}
+
+		$dismiss_url = get_imagify_admin_url( 'dismiss-notice', self::NOTICE_ID );
+		$rules       = $this->get_server_rules();
+
+		echo '<div class="notice notice-info imagify-backup-folder-rules-notice"><p>';
+		echo esc_html__( 'For best results on nginx, add these rules to your server configuration. This is recommended hardening for the Imagify backup folders:', 'imagify' );
+		echo '</p><pre><code>' . esc_html( $rules ) . '</code></pre>';
+		printf(
+			'<p><a href="%1$s">%2$s</a></p></div>',
+			esc_url( $dismiss_url ),
+			esc_html__( 'Dismiss this notice', 'imagify' )
+		);
+	}
+
+	/**
+	 * Tell if the notice applies to the current screen and user.
+	 *
+	 * @return bool
+	 */
+	public function should_display_notice(): bool {
+		global $is_nginx;
+
+		if ( ! $is_nginx || ! imagify_get_context( 'wp' )->current_user_can( 'manage' ) ) {
+			return false;
+		}
+
+		if ( Notices::notice_is_dismissed( self::NOTICE_ID ) ) {
+			return false;
+		}
+
+		if ( ! imagify_is_screen( 'imagify-settings' ) && ! imagify_is_screen( 'library' ) && ! imagify_is_screen( 'files-list' ) ) {
+			return false;
+		}
+
+		$state = $this->storage->get_state()['state'];
+
+		if ( get_imagify_option( 'backup' ) && in_array( $state, [ 'fallback', 'disabled', 'filtered' ], true ) ) {
+			return true;
+		}
+
+		return is_dir( $this->storage->get_custom_folders_root() );
+	}
+
+	/**
+	 * Get the nginx rules matching this site's URLs.
+	 *
+	 * @return string
+	 */
+	private function get_server_rules(): string {
+		$filesystem = imagify_get_filesystem();
+		$uploads    = (string) wp_parse_url( $filesystem->get_main_upload_baseurl(), PHP_URL_PATH );
+		$site_root  = (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH );
+		$uploads    = trailingslashit( '/' . trim( $uploads, '/' ) );
+		$site_root  = trailingslashit( '/' . trim( $site_root, '/' ) );
+
+		return 'location ~* ^' . rtrim( $uploads, '/' ) . '/(sites/[0-9]+/)?backup/ { deny all; }' . "\n"
+			. 'location ^~ ' . $site_root . 'imagify-backup/ { deny all; }';
+	}
+}
