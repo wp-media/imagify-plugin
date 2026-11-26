@@ -235,4 +235,129 @@ class AbstractProcessTest extends TestCase {
 		$this->assertIsArray( $pushed_item );
 		$this->assertArrayNotHasKey( 'priority', $pushed_item );
 	}
+
+	/**
+	 * Builds a process whose filesystem collaborator reads the real disk, with the given media.
+	 *
+	 * @param MediaInterface         $media      The (mocked) media.
+	 * @param \Mockery\MockInterface $filesystem The (mocked) filesystem.
+	 *
+	 * @return AbstractProcess
+	 */
+	private function buildProcessWithFilesystem( MediaInterface $media, $filesystem ): AbstractProcess {
+		$data = Mockery::mock( DataInterface::class );
+		$data->shouldReceive( 'get_media' )->andReturn( $media );
+
+		$process = $this->buildProcess( $data );
+
+		$this->setPropertyValue( 'filesystem', $process, $filesystem );
+
+		return $process;
+	}
+
+	/**
+	 * Test: a context that does not own its backups (e.g. NextGEN Gallery) is never deleted from.
+	 */
+	public function testFailedBackupIsNotDeletedForContextNotOwningBackups(): void {
+		Functions\when( 'apply_filters' )->returnArg( 2 );
+
+		$media = Mockery::mock( MediaInterface::class );
+		$media->shouldReceive( 'get_context' )->andReturn( 'ngg' );
+		$media->shouldNotReceive( 'get_raw_backup_path' );
+
+		$filesystem = Mockery::mock();
+		$filesystem->shouldNotReceive( 'delete' );
+
+		$process = $this->buildProcessWithFilesystem( $media, $filesystem );
+
+		$result = $this->get_reflective_method( 'maybe_delete_failed_backup', AbstractProcess::class )->invoke( $process, false, false );
+
+		$this->assertNull( $result );
+	}
+
+	/**
+	 * Test: nothing is deleted when the files were altered or the backup already existed.
+	 *
+	 * @dataProvider provideGuardedRuns
+	 *
+	 * @param bool $backup_preexisted Whether the backup existed before the run.
+	 * @param bool $files_altered     Whether the run resized the files.
+	 */
+	public function testFailedBackupIsKeptWhenGuarded( bool $backup_preexisted, bool $files_altered ): void {
+		$media = Mockery::mock( MediaInterface::class );
+		$media->shouldNotReceive( 'get_context' );
+
+		$filesystem = Mockery::mock();
+		$filesystem->shouldNotReceive( 'delete' );
+
+		$process = $this->buildProcessWithFilesystem( $media, $filesystem );
+
+		$result = $this->get_reflective_method( 'maybe_delete_failed_backup', AbstractProcess::class )->invoke( $process, $backup_preexisted, $files_altered );
+
+		$this->assertNull( $result );
+	}
+
+	/**
+	 * Data provider for testFailedBackupIsKeptWhenGuarded().
+	 *
+	 * @return array
+	 */
+	public function provideGuardedRuns(): array {
+		return [
+			'files altered'     => [ false, true ],
+			'backup preexisted' => [ true, false ],
+			'both'              => [ true, true ],
+		];
+	}
+
+	/**
+	 * Test: is_identical_copy() compares the sizes first, then the hashes.
+	 *
+	 * @dataProvider provideCopies
+	 *
+	 * @param string|null $copy     Content of the copy, null for a missing file.
+	 * @param string      $source   Content of the source.
+	 * @param bool        $expected Expected result.
+	 */
+	public function testIsIdenticalCopy( ?string $copy, string $source, bool $expected ): void {
+		$dir         = sys_get_temp_dir();
+		$source_path = tempnam( $dir, 'src' );
+		$copy_path   = tempnam( $dir, 'cpy' );
+
+		file_put_contents( $source_path, $source ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		if ( null === $copy ) {
+			unlink( $copy_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		} else {
+			file_put_contents( $copy_path, $copy ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+
+		$filesystem = Mockery::mock();
+		$filesystem->shouldReceive( 'exists' )->andReturnUsing( 'file_exists' );
+		$filesystem->shouldReceive( 'size' )->andReturnUsing( 'filesize' );
+
+		$process = $this->buildProcessWithFilesystem( Mockery::mock( MediaInterface::class ), $filesystem );
+		$result  = $this->get_reflective_method( 'is_identical_copy', AbstractProcess::class )->invoke( $process, $copy_path, $source_path );
+
+		unlink( $source_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		if ( file_exists( $copy_path ) ) {
+			unlink( $copy_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+
+		$this->assertSame( $expected, $result );
+	}
+
+	/**
+	 * Data provider for testIsIdenticalCopy().
+	 *
+	 * @return array
+	 */
+	public function provideCopies(): array {
+		return [
+			'identical'      => [ 'abcdef', 'abcdef', true ],
+			'different size' => [ 'abc', 'abcdef', false ],
+			'same size'      => [ 'abcdeg', 'abcdef', false ],
+			'missing copy'   => [ null, 'abcdef', false ],
+		];
+	}
 }
