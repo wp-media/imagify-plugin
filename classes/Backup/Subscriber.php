@@ -223,12 +223,13 @@ class Subscriber implements SubscriberInterface {
 	 */
 	private function get_server_rules(): string {
 		$filesystem = imagify_get_filesystem();
-		$uploads    = (string) wp_parse_url( $filesystem->get_main_upload_baseurl(), PHP_URL_PATH );
+		$uploads    = (string) wp_parse_url( (string) $filesystem->get_upload_baseurl(), PHP_URL_PATH );
 		$site_root  = (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH );
 		$uploads    = trailingslashit( '/' . trim( $uploads, '/' ) );
 		$site_root  = trailingslashit( '/' . trim( $site_root, '/' ) );
 
-		return 'location ~* ^' . rtrim( $uploads, '/' ) . '/(sites/[0-9]+/)?backup/ { deny all; }' . "\n"
+		// A ^~ prefix location wins over the regex locations of the server configuration, whatever their order.
+		return 'location ^~ ' . $uploads . 'backup/ { deny all; }' . "\n"
 			. 'location ^~ ' . $site_root . 'imagify-backup/ { deny all; }';
 	}
 }
