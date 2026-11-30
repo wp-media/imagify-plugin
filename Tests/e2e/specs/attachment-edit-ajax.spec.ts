@@ -105,6 +105,8 @@ test.describe( 'Edit Media — AJAX buttons (#434)', () => {
 		// Waiting for the result also makes sure no optimization keeps running into the next test.
 		await expect( container ).toContainText( 'Original Saving', { timeout: RESULT_TIMEOUT } );
 		await expect( page.locator( '#imagify-start-comparison' ) ).toBeVisible();
+		// The comparison modal is built from the refreshed panel, so it must have the saving without a reload.
+		await expect( page.locator( '#imagify-visual-comparison .imagify-level-optimized .imagify-chart-value' ) ).toHaveText( /\d/ );
 
 		expect( watched.adminPost ).toHaveLength( 0 );
 		expect( watched.navigated ).toHaveLength( 0 );

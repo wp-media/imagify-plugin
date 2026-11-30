@@ -530,7 +530,7 @@
 
 			// If shown image > 360, use twentytwenty.
 			if ( originalSrc && originalSrc.value && optimizedSize && parseInt( imagifyTTT.imageWidth, 10 ) > imagifyTTT.widthLimit ) {
-				saving = d.querySelector( '.imagify-data-item .imagify-chart-value' );
+				saving = container.querySelector( '.imagify-chart-value' );
 				button = d.createElement( 'button' );
 
 				button.type        = 'button';
@@ -556,7 +556,8 @@
 				return;
 			}
 
-			optimizeButton = container.querySelector( '.button-imagify-optimize' );
+			// The primary button only: the "Try again" button of a failed optimization is not repeated under the image.
+			optimizeButton = container.querySelector( '.button-primary.button-imagify-optimize' );
 
 			// In case image is not optimized, propose the Optimize button trigger.
 			if ( optimizeButton ) {

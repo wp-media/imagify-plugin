@@ -43,7 +43,8 @@
 
 			ids.forEach( function( id, index ) {
 				setTimeout( function() {
-					$( 'table .imagify-data-actions-container[data-id="' + id + '"] .button-imagify-' + action ).first().trigger( 'click' );
+					// The option values use underscores, the button classes use hyphens.
+					$( 'table .imagify-data-actions-container[data-id="' + id + '"] .button-imagify-' + action.replace( /_/g, '-' ) ).first().trigger( 'click' );
 				}, index * 300 );
 			} );
 		} );

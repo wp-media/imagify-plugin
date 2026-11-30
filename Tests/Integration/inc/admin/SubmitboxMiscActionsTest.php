@@ -251,6 +251,71 @@ class SubmitboxMiscActionsTest extends TestCase {
 	}
 
 	/**
+	 * Test: after a failed optimization, the "Try again" button has the class media-modal.js binds to. It must not be a
+	 * primary button, so no Optimize button is added under the image in this state.
+	 *
+	 * @return void
+	 */
+	public function testShouldPrintRetryButtonWithJsClass(): void {
+		$attachment_id = $this->create_attachment();
+
+		update_post_meta( $attachment_id, '_imagify_status', 'error' );
+		update_post_meta(
+			$attachment_id,
+			'_imagify_data',
+			[
+				'sizes' => [
+					'full' => [
+						'success' => false,
+						'error'   => 'Something went wrong.',
+					],
+				],
+			]
+		);
+
+		$output = $this->get_panel( $attachment_id );
+
+		$this->assertMatchesRegularExpression( $this->container_regex( $attachment_id, '.*class="button button-imagify-optimize"[^>]*>\s*Try again' ), $output );
+	}
+
+	/**
+	 * Test: the "Delete Next-Gen images" button has the class media-modal.js binds to.
+	 *
+	 * @return void
+	 */
+	public function testShouldPrintDeleteNextGenButtonWithJsClass(): void {
+		$attachment_id = $this->create_attachment();
+		$size_data     = [
+			'success'        => true,
+			'original_size'  => 1000,
+			'optimized_size' => 800,
+			'percent'        => 20.0,
+		];
+
+		update_post_meta( $attachment_id, '_imagify_status', 'already_optimized' );
+		update_post_meta(
+			$attachment_id,
+			'_imagify_data',
+			[
+				'sizes' => [
+					'full'              => $size_data,
+					'full@imagify-webp' => $size_data,
+					'full@imagify-avif' => $size_data,
+				],
+				'stats' => [
+					'original_size'  => 1000,
+					'optimized_size' => 800,
+					'percent'        => 20.0,
+				],
+			]
+		);
+
+		$output = $this->get_panel( $attachment_id );
+
+		$this->assertMatchesRegularExpression( $this->container_regex( $attachment_id, '.*class="button-imagify-delete-webp"' ), $output );
+	}
+
+	/**
 	 * Test: the "Optimize missing thumbnails" button has the class media-modal.js binds to.
 	 *
 	 * @return void

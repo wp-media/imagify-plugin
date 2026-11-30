@@ -195,7 +195,6 @@ function get_imagify_attachment_error_text( $process ) {
 		return '';
 	}
 
-	$class = 'button';
 	$media = $process->get_media();
 	$url   = get_imagify_admin_url(
 		'optimize',
@@ -205,18 +204,11 @@ function get_imagify_attachment_error_text( $process ) {
 		]
 	);
 
-	if ( ! Imagify_Views::get_instance()->is_media_page() ) {
-		$class .= ' button-imagify-optimize';
-	}
-
 	return Imagify_Views::get_instance()->get_template(
 		'button/retry-optimize',
 		[
 			'url'   => $url,
 			'error' => $data['sizes']['full']['error'],
-			'atts'  => [
-				'class' => $class,
-			],
 		]
 	);
 }
@@ -462,8 +454,7 @@ function get_imagify_attachment_delete_nextgen_versions_link( $process ) {
 		return '';
 	}
 
-	$class = '';
-	$url   = get_imagify_admin_url(
+	$url = get_imagify_admin_url(
 		'delete-nextgen-versions',
 		[
 			'attachment_id' => $media_id,
@@ -471,17 +462,10 @@ function get_imagify_attachment_delete_nextgen_versions_link( $process ) {
 		]
 	);
 
-	if ( ! Imagify_Views::get_instance()->is_media_page() ) {
-		$class .= 'button-imagify-delete-webp';
-	}
-
 	return Imagify_Views::get_instance()->get_template(
 		'button/delete-webp',
 		[
-			'url'  => $url,
-			'atts' => [
-				'class' => $class,
-			],
+			'url' => $url,
 		]
 	);
 }
