@@ -236,7 +236,7 @@ window.imagify.drawMeAChart = function( canvas ) {
 			$.each( data[ w.imagifyFiles.imagifybeatID ], function( contextId, columns ) {
 				var context, id;
 
-				context = $.trim( contextId ).match( /^(.+)_(\d+)$/ );
+				context = String( contextId ).trim().match( /^(.+)_(\d+)$/ );
 
 				if ( ! context ) {
 					return;
