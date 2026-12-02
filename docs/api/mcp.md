@@ -325,7 +325,7 @@ Decision (#1322): site admins regain the per-site abilities on network-activated
 | `imagify/restore-media` (custom-folder file) | network-wide | allowed | denied | allowed | `Invalid media.` error (same as an unknown ID) |
 | `imagify/get-media-status` | per site | allowed | allowed | allowed | allowed |
 | `imagify/get-nextgen-coverage` | network-wide | allowed | allowed | allowed | denied |
-| `imagify/get-stats` | network-wide | allowed | allowed | allowed | denied |
+| `imagify/get-stats` | per site (`wp`), plus network-wide custom folders | allowed | allowed: the result leaves out `custom-folders` (needs `manage_network_options`) | allowed | denied |
 | `imagify/get-account` | network-wide | allowed | allowed | allowed | denied |
 | `imagify/get-settings` | network-wide | allowed | allowed | allowed | denied |
 | `imagify/update-settings` | network-wide | allowed | allowed | allowed | denied |
@@ -510,7 +510,7 @@ The output shape mirrors the input schema of `imagify/update-settings` — calle
 
 ### `imagify/get-stats`
 
-Registered by `Imagify\Abilities\GetStats`. Returns aggregated optimization statistics for both WP media library and custom folders.
+Registered by `Imagify\Abilities\GetStats`. Returns aggregated optimization statistics for the WP media library and, for callers allowed to use them, custom folders.
 
 | Key | Value |
 |-----|-------|
@@ -537,7 +537,7 @@ No input parameters.
 | `custom-folders.optimized_size` | integer | Total optimized size in bytes across all custom folder files. |
 | `custom-folders.savings_percent` | number | Overall savings percentage for custom folder files. |
 
-The `wp` and `custom-folders` objects are always present. Fields default to `0` when no data is available.
+The `wp` object is always present. `custom-folders` is returned only when the caller can use custom folders (the `optimize` capability in that context: `manage_options` on a single site, `manage_network_options` on any multisite), so a site admin of a per-site multisite install gets `wp` only. Fields default to `0` when no data is available.
 
 ## Adding a new ability
 
