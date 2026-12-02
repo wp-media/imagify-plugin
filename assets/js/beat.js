@@ -213,7 +213,8 @@ window.imagify = window.imagify || {};
 				settings.checkFocusTimer = w.setInterval( checkFocus, 10000 );
 			}
 
-			$( w ).on( 'unload.imagifybeat', function() {
+			// pagehide replaces unload, which Chrome blocks by permissions policy.
+			w.addEventListener( 'pagehide', function() {
 				// Don't connect anymore.
 				settings.suspend = true;
 
