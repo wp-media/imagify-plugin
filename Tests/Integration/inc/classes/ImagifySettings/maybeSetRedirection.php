@@ -55,10 +55,12 @@ class Test_MaybeSetRedirection extends TestCase {
 		if ( null === $expected['redirect'] ) {
 			$this->assertArrayNotHasKey( '_wp_http_referer', $_REQUEST );
 		} else {
-			$this->assertSame(
-				esc_url_raw( get_admin_url( get_current_blog_id(), $expected['redirect'] ) ),
-				$_REQUEST['_wp_http_referer']
-			);
+			// When network-activated, the settings live in the network admin, so the bulk page does too.
+			$url = imagify_is_active_for_network() && isset( $expected['network_redirect'] )
+				? network_admin_url( $expected['network_redirect'] )
+				: get_admin_url( get_current_blog_id(), $expected['redirect'] );
+
+			$this->assertSame( esc_url_raw( $url ), $_REQUEST['_wp_http_referer'] );
 		}
 	}
 }

@@ -303,7 +303,7 @@ class Imagify_Settings {
 		}
 
 		if ( isset( $_POST['submit-goto-bulk'] ) ) {
-			$_REQUEST['_wp_http_referer'] = esc_url_raw( get_admin_url( get_current_blog_id(), 'upload.php?page=imagify-bulk-optimization' ) );
+			$_REQUEST['_wp_http_referer'] = esc_url_raw( get_imagify_admin_url( 'files-bulk-optimization' ) );
 		}
 
 		return $value;

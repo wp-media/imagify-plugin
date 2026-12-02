@@ -9,7 +9,8 @@ return [
 				'submit_goto_bulk' => true,
 			],
 			'expected' => [
-				'redirect' => 'upload.php?page=imagify-bulk-optimization',
+				'redirect'         => 'upload.php?page=imagify-bulk-optimization',
+				'network_redirect' => 'admin.php?page=imagify-bulk-optimization',
 			],
 		],
 
