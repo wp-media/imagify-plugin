@@ -3,13 +3,15 @@ declare(strict_types=1);
 
 namespace Imagify\Abilities;
 
+use Imagify\Bulk\Bulk;
 use Imagify\Stats\StatInterface;
 
 /**
  * MCP ability that reports next-gen coverage for optimized media.
  *
  * Returns the number of optimized media missing a next-gen version and the
- * current next-gen format configured in Imagify settings.
+ * current next-gen format configured in Imagify settings. A site admin of a
+ * network-activated install gets the count of their own media library only.
  *
  * @since 2.3.0
  */
@@ -41,12 +43,21 @@ class GetNextgenCoverage extends AbstractAbility {
 	private $stat;
 
 	/**
+	 * Bulk service that counts the media of a single context.
+	 *
+	 * @var Bulk
+	 */
+	private $bulk;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param StatInterface $stat Stat service injected via DI.
+	 * @param Bulk          $bulk Bulk service injected via DI.
 	 */
-	public function __construct( StatInterface $stat ) {
+	public function __construct( StatInterface $stat, Bulk $bulk ) {
 		$this->stat = $stat;
+		$this->bulk = $bulk;
 	}
 
 	/**
@@ -97,10 +108,10 @@ class GetNextgenCoverage extends AbstractAbility {
 	 *
 	 * @since 2.3.0
 	 *
-	 * @return bool True when the current user has the Imagify `manage` capability.
+	 * @return bool True when the current user has `manage`, or `manage-site` on a network-activated install.
 	 */
 	protected function has_permission(): bool {
-		return imagify_get_context( 'wp' )->current_user_can( 'manage' );
+		return $this->has_site_manage_permission();
 	}
 
 	/**
@@ -108,7 +119,7 @@ class GetNextgenCoverage extends AbstractAbility {
 	 *
 	 * @since 2.3.0
 	 *
-	 * @return array{missing_nextgen_count: int, nextgen_format: string}
+	 * @return array{missing_nextgen_count: int, nextgen_format?: string}
 	 */
 	public function execute(): array {
 		$start_time = microtime( true );
@@ -122,9 +133,16 @@ class GetNextgenCoverage extends AbstractAbility {
 	/**
 	 * Internal execution logic for the ability.
 	 *
-	 * @return array{missing_nextgen_count: int, nextgen_format: string}
+	 * @return array{missing_nextgen_count: int, nextgen_format?: string}
 	 */
 	private function do_execute(): array {
+		if ( $this->is_site_only_caller() ) {
+			// The cached stat includes the network-wide custom folders, and the format is a network setting.
+			return [
+				'missing_nextgen_count' => (int) $this->bulk->get_bulk_instance( 'wp' )->has_optimized_media_without_nextgen(),
+			];
+		}
+
 		return [
 			'missing_nextgen_count' => (int) $this->stat->get_cached_stat(),
 			'nextgen_format'        => get_imagify_option( 'optimization_format' ),

@@ -6,6 +6,7 @@ namespace Imagify\Tests\Unit\classes\Abilities\GetNextgenCoverage;
 use Brain\Monkey\Actions;
 use Brain\Monkey\Functions;
 use Imagify\Abilities\GetNextgenCoverage;
+use Imagify\Bulk\Bulk;
 use Imagify\Stats\StatInterface;
 use Imagify\Tests\Unit\TestCase;
 use Mockery;
@@ -19,6 +20,100 @@ use Mockery;
 class Test_Execute extends TestCase {
 
 	/**
+	 * Every test runs as a `manage` holder unless it says otherwise.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		$this->stubCapabilities( [ 'manage', 'manage-site' ] );
+	}
+
+	/**
+	 * Stubs the `wp` context with the given granted capabilities.
+	 *
+	 * @param string[] $granted Capability describers the current user holds.
+	 */
+	private function stubCapabilities( array $granted ): void {
+		$context = new class( $granted ) {
+			/**
+			 * Granted capability describers.
+			 *
+			 * @var string[]
+			 */
+			private $granted;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param string[] $granted Granted capability describers.
+			 */
+			public function __construct( array $granted ) {
+				$this->granted = $granted;
+			}
+
+			/**
+			 * Tells if the describer is granted.
+			 *
+			 * @param string $describer Capability describer.
+			 * @return bool
+			 */
+			public function current_user_can( string $describer ): bool {
+				return in_array( $describer, $this->granted, true );
+			}
+		};
+
+		Functions\when( 'imagify_get_context' )->justReturn( $context );
+	}
+
+	/**
+	 * Tests that a site-only caller gets the media library count and no network setting.
+	 */
+	public function testReturnsSiteCountOnlyForSiteOnlyCaller(): void {
+		$this->stubCapabilities( [ 'manage-site' ] );
+
+		$stat = Mockery::mock( StatInterface::class );
+		$stat->shouldNotReceive( 'get_cached_stat' );
+
+		Functions\expect( 'get_imagify_option' )->never();
+
+		$bulk = new class() {
+			/**
+			 * Last requested context.
+			 *
+			 * @var string
+			 */
+			public $context;
+
+			/**
+			 * Returns a bulk stub for the context.
+			 *
+			 * @param string $context Context name.
+			 * @return object
+			 */
+			public function get_bulk_instance( string $context ) {
+				$this->context = $context;
+
+				return new class() {
+					/**
+					 * Fixed count.
+					 *
+					 * @return int
+					 */
+					public function has_optimized_media_without_nextgen() {
+						return 4;
+					}
+				};
+			}
+		};
+
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
+		$this->setPropertyValue( 'bulk', $ability, $bulk );
+
+		$this->assertSame( [ 'missing_nextgen_count' => 4 ], $ability->execute() );
+		$this->assertSame( 'wp', $bulk->context );
+	}
+
+	/**
 	 * Tests that execute() fires the imagify_mcp_ability_executed action.
 	 */
 	public function testFiresAbilityExecutedHook(): void {
@@ -27,7 +122,7 @@ class Test_Execute extends TestCase {
 		Functions\when( 'get_imagify_option' )->justReturn( 'webp' );
 		Actions\expectDone( 'imagify_mcp_ability_executed' )->once();
 
-		( new GetNextgenCoverage( $stat ) )->execute();
+		( new GetNextgenCoverage( $stat, Bulk::get_instance() ) )->execute();
 	}
 
 	/**
@@ -39,7 +134,7 @@ class Test_Execute extends TestCase {
 
 		Functions\when( 'get_imagify_option' )->justReturn( 'webp' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertArrayHasKey( 'missing_nextgen_count', $result );
@@ -55,7 +150,7 @@ class Test_Execute extends TestCase {
 
 		Functions\when( 'get_imagify_option' )->justReturn( 'webp' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertSame( 5, $result['missing_nextgen_count'] );
@@ -70,7 +165,7 @@ class Test_Execute extends TestCase {
 
 		Functions\when( 'get_imagify_option' )->justReturn( 'avif' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertSame( 0, $result['missing_nextgen_count'] );
@@ -88,7 +183,7 @@ class Test_Execute extends TestCase {
 			->with( 'optimization_format' )
 			->andReturn( 'webp' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertSame( 'webp', $result['nextgen_format'] );
@@ -106,7 +201,7 @@ class Test_Execute extends TestCase {
 			->with( 'optimization_format' )
 			->andReturn( 'avif' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertSame( 'avif', $result['nextgen_format'] );
@@ -126,7 +221,7 @@ class Test_Execute extends TestCase {
 			->with( 'optimization_format' )
 			->andReturn( 'off' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertSame( 'off', $result['nextgen_format'] );
@@ -146,7 +241,7 @@ class Test_Execute extends TestCase {
 
 		Functions\when( 'get_imagify_option' )->justReturn( 'webp' );
 
-		$ability = new GetNextgenCoverage( $stat );
+		$ability = new GetNextgenCoverage( $stat, Bulk::get_instance() );
 		$result  = $ability->execute();
 
 		$this->assertSame( 0, $result['missing_nextgen_count'] );

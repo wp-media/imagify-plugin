@@ -5,6 +5,7 @@ namespace Imagify\Tests\Unit\classes\Abilities\GetNextgenCoverage;
 
 use Brain\Monkey\Functions;
 use Imagify\Abilities\GetNextgenCoverage;
+use Imagify\Bulk\Bulk;
 use Imagify\Stats\StatInterface;
 use Imagify\Tests\Unit\TestCase;
 use Mockery;
@@ -28,7 +29,7 @@ class Test_CheckPermissions extends TestCase {
 		};
 		Functions\when( 'imagify_get_context' )->justReturn( $context );
 
-		$ability = new GetNextgenCoverage( Mockery::mock( StatInterface::class ) );
+		$ability = new GetNextgenCoverage( Mockery::mock( StatInterface::class ), Bulk::get_instance() );
 		$this->assertTrue( $ability->check_permissions() );
 	}
 
@@ -43,7 +44,7 @@ class Test_CheckPermissions extends TestCase {
 		};
 		Functions\when( 'imagify_get_context' )->justReturn( $context );
 
-		$ability = new GetNextgenCoverage( Mockery::mock( StatInterface::class ) );
+		$ability = new GetNextgenCoverage( Mockery::mock( StatInterface::class ), Bulk::get_instance() );
 		$this->assertFalse( $ability->check_permissions() );
 	}
 }

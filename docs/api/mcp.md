@@ -71,7 +71,7 @@ The OAuth server's fixed tool list is only the three generic mcp-adapter tools, 
 | `Imagify\Abilities\GenerateMissingNextgen` | MCP ability: queue generation of missing next-gen (WebP/AVIF) versions (`imagify/generate-missing-nextgen`). |
 | `Imagify\Abilities\GetAccount` | Ability `imagify/get-account` — returns account quota, plan details, and API key validity. |
 | `Imagify\Abilities\GetMediaStatus` | Ability `imagify/get-media-status` — returns optimization status and metrics for a media attachment. |
-| `Imagify\Abilities\GetNextgenCoverage` | Ability `imagify/get-nextgen-coverage` — returns the count of optimized images missing a next-gen version and the configured format. |
+| `Imagify\Abilities\GetNextgenCoverage` | Ability `imagify/get-nextgen-coverage` — returns the count of optimized images missing a next-gen version and, for `manage` holders, the configured format. |
 | `Imagify\Abilities\GetSettings` | Ability `imagify/get-settings` — returns all Imagify configuration options (redacting `api_key` and `version`). |
 | `Imagify\Abilities\GetStats` | Ability `imagify/get-stats` — returns optimization statistics for WP media and custom folders. |
 | `Imagify\Abilities\OptimizeMedia` | Ability `imagify/optimize-media` — optimizes a WP media attachment on demand. |
@@ -324,7 +324,7 @@ Decision (#1322): site admins regain the per-site abilities on network-activated
 | `imagify/restore-media` (attachment) | per site | allowed | allowed | allowed | allowed |
 | `imagify/restore-media` (custom-folder file) | network-wide | allowed | denied | allowed | `Invalid media.` error (same as an unknown ID) |
 | `imagify/get-media-status` | per site | allowed | allowed | allowed | allowed |
-| `imagify/get-nextgen-coverage` | network-wide | allowed | allowed | allowed | denied |
+| `imagify/get-nextgen-coverage` | network-wide, per site for a site admin of a network-activated install | allowed | allowed | allowed | allowed: media library count only, no `nextgen_format` |
 | `imagify/get-stats` | network-wide | allowed | allowed | allowed | denied |
 | `imagify/get-account` | network-wide | allowed | allowed | allowed | denied |
 | `imagify/get-settings` | network-wide | allowed | allowed | allowed | denied |
@@ -471,24 +471,26 @@ Registered by `Imagify\Abilities\GetMediaStatus`. Returns the optimization statu
 
 ### `imagify/get-nextgen-coverage`
 
-Registered by `Imagify\Abilities\GetNextgenCoverage`. Returns the number of optimized images that are missing a next-gen (WebP/AVIF) version, and the next-gen format currently configured in Imagify settings.
+Registered by `Imagify\Abilities\GetNextgenCoverage`. Returns the number of optimized images that are missing a next-gen (WebP/AVIF) version, and, for a `manage` holder, the next-gen format currently configured in Imagify settings.
 
 | Key | Value |
 |-----|-------|
 | Slug | `imagify/get-nextgen-coverage` |
 | Class | `Imagify\Abilities\GetNextgenCoverage` |
-| Permission | the Imagify `manage` capability (`manage_options`, or `manage_network_options` when Imagify is network-activated) |
+| Permission | the Imagify `manage` capability or, on a network-activated install, `manage-site` (`manage_options` on the current site) |
 | Annotations | `readonly: true`, `destructive: false`, `idempotent: true` |
 | MCP public | `true` |
 
-No input parameters. The count is served from a cached stat (not a live query).
+No input parameters. For a `manage` holder, the count is served from a cached stat (not a live query) covering every context.
+
+A caller holding `manage-site` without `manage` gets a live count of the current site's media library only (no custom folders, which are network-wide), and no `nextgen_format`, which is a network-wide setting. This is the media library figure `imagify/generate-missing-nextgen` uses for the same caller.
 
 **Output schema:**
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `missing_nextgen_count` | integer | Number of optimized media items that do not have a next-gen version. |
-| `nextgen_format` | string | The currently configured next-gen format (`"off"`, `"webp"`, or `"avif"`). |
+| `nextgen_format` | string | The currently configured next-gen format (`"off"`, `"webp"`, or `"avif"`). Omitted for a caller holding only `manage-site`. |
 
 ### `imagify/get-settings`
 
