@@ -638,13 +638,16 @@ window.imagify = window.imagify || {};
 		 * @param {object} data Object containing all Imagifybeat IDs.
 		 */
 		addQueueImagifybeat: function ( e, data ) {
+			// Keep a reference: jQuery replaces e.data before the timeout below runs.
+			var optionsBulk = e.data.imagifyOptionsBulk;
+
 			data[ imagifyOptions.bulk.imagifybeatIDs.progress ] = imagifyOptions.bulk.contexts;
 
 			// Imagifybeat can send this request right before the previous (stale) tick fires:
 			// clear the flag on the next task so that stale tick is still ignored.
-			if ( e.data.imagifyOptionsBulk && ! e.data.imagifyOptionsBulk.launching && e.data.imagifyOptionsBulk.waitingFreshTick ) {
+			if ( optionsBulk && ! optionsBulk.launching && optionsBulk.waitingFreshTick ) {
 				w.setTimeout( function() {
-					e.data.imagifyOptionsBulk.waitingFreshTick = false;
+					optionsBulk.waitingFreshTick = false;
 				}, 0 );
 			}
 		},
