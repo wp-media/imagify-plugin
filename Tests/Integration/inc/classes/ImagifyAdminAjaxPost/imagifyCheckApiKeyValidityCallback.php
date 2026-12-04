@@ -76,16 +76,21 @@ class Test_ImagifyCheckApiKeyValidityCallback extends AjaxTestCase {
 	}
 
 	/**
-	 * Test: markup and script in the API error are removed before the message is returned.
+	 * Test: the API error is returned translated and with only the allowed markup.
+	 *
+	 * @dataProvider configTestData
+	 *
+	 * @param array $config   Test configuration.
+	 * @param array $expected Expected results.
 	 *
 	 * @return void
 	 */
-	public function testShouldFilterTheApiErrorMessage(): void {
+	public function testShouldReturnExpected( $config, $expected ): void {
 		$this->config['http'][ Imagify::API_ENDPOINT . 'status/' ] = [
 			'body'     => wp_json_encode(
 				[
 					'code'   => 'not_authenticated',
-					'detail' => 'Invalid key<img src=x onerror="alert(1)"><script>alert(2)</script> <a href="javascript:alert(3)" onclick="alert(4)">help</a>',
+					'detail' => $config['api_detail'],
 				]
 			),
 			'response' => [
@@ -100,11 +105,6 @@ class Test_ImagifyCheckApiKeyValidityCallback extends AjaxTestCase {
 		$response = $this->callAjaxAction();
 
 		$this->assertFalse( $response->success );
-		$this->assertStringStartsWith( 'Invalid key', $response->data );
-		$this->assertStringNotContainsString( '<img', $response->data );
-		$this->assertStringNotContainsString( '<script', $response->data );
-		$this->assertStringNotContainsString( 'onclick', $response->data );
-		$this->assertStringNotContainsString( 'javascript:', $response->data );
-		$this->assertStringContainsString( '>help</a>', $response->data );
+		$this->assertSame( $expected, $response->data );
 	}
 }

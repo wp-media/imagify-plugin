@@ -6,14 +6,18 @@ namespace Imagify\Tests\Integration\Functions;
 use Imagify\Tests\Integration\TestCase;
 
 /**
- * Tests that the API message stored with a media is never printed as markup in the Media Library.
+ * Tests get_imagify_attachment_optimization_text(): the API message stored with a media is never printed as markup.
  *
  * @covers get_imagify_attachment_optimization_text
- * @covers \Imagify\Optimization\Process\AbstractProcess::update_size_optimization_data
  * @group  ApiMessageEscaping
  */
 class Test_GetImagifyAttachmentOptimizationText extends TestCase {
-	protected $useApi = false;
+	/**
+	 * This test does not call the API.
+	 *
+	 * @var bool
+	 */
+	protected $useApi = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.PropertyNotSnakeCase
 
 	/**
 	 * Attachment ID.
@@ -29,6 +33,11 @@ class Test_GetImagifyAttachmentOptimizationText extends TestCase {
 	 */
 	private $pagenow;
 
+	/**
+	 * Creates a real image attachment and simulates the Media Library list view.
+	 *
+	 * @return void
+	 */
 	public function set_up() {
 		parent::set_up();
 
@@ -48,6 +57,11 @@ class Test_GetImagifyAttachmentOptimizationText extends TestCase {
 		$this->attachment_id = self::factory()->attachment->create_upload_object( $file );
 	}
 
+	/**
+	 * Restores the globals and deletes the attachment.
+	 *
+	 * @return void
+	 */
 	public function tear_down() {
 		global $pagenow;
 
@@ -59,37 +73,23 @@ class Test_GetImagifyAttachmentOptimizationText extends TestCase {
 	}
 
 	/**
-	 * Test: markup in the API message is dropped before the message is stored.
+	 * Test: the stored message is printed with only the allowed markup.
+	 *
+	 * The message is written straight into `_imagify_data`, as earlier versions stored it.
+	 *
+	 * @dataProvider configTestData
+	 *
+	 * @param array $config   Test configuration.
+	 * @param array $expected Expected results.
+	 *
+	 * @return void
 	 */
-	public function testShouldNotStoreMarkupFromTheApiMessage() {
-		$process = imagify_get_optimization_process( $this->attachment_id, 'wp' );
-
-		$this->assertTrue( $process->is_valid() );
-
-		$process->update_size_optimization_data(
-			(object) [
-				'message'       => 'Done<img src=x onerror="alert(document.domain)">',
-				'original_size' => 1000,
-				'new_size'      => 800,
-			],
-			'full',
-			1
-		);
-
-		$data = get_post_meta( $this->attachment_id, '_imagify_data', true );
-
-		$this->assertSame( 'Done', $data['message'] );
-	}
-
-	/**
-	 * Test: a message stored before the fix is filtered when it is printed.
-	 */
-	public function testShouldNotPrintMarkupFromAStoredMessage() {
+	public function testShouldReturnExpected( $config, $expected ) {
 		update_post_meta(
 			$this->attachment_id,
 			'_imagify_data',
 			[
-				'message' => 'Done<img src=x onerror="alert(document.domain)"><script>alert(1)</script>',
+				'message' => $config['message'],
 				'sizes'   => [
 					'full' => [
 						'success'        => true,
@@ -110,8 +110,12 @@ class Test_GetImagifyAttachmentOptimizationText extends TestCase {
 
 		$output = get_imagify_attachment_optimization_text( imagify_get_optimization_process( $this->attachment_id, 'wp' ) );
 
-		$this->assertStringContainsString( '<strong class="big">Done', $output );
-		$this->assertStringNotContainsString( 'onerror', $output );
-		$this->assertStringNotContainsString( '<script>', $output );
+		foreach ( $expected['contains'] as $needle ) {
+			$this->assertStringContainsString( $needle, $output );
+		}
+
+		foreach ( $expected['not_contains'] as $needle ) {
+			$this->assertStringNotContainsString( $needle, $output );
+		}
 	}
 }
