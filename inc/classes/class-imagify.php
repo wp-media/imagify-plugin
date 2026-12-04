@@ -385,10 +385,8 @@ class Imagify {
 
 		$args = array_merge(
 			[
-				'headers'   => [],
-				'body'      => $args['post_data'],
-				// Core applies the `https_ssl_verify` filter to this value in WP_Http::request().
-				'sslverify' => true,
+				'headers' => [],
+				'body'    => $args['post_data'],
 			],
 			$args
 		);
