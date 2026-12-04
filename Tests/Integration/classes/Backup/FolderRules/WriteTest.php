@@ -7,10 +7,11 @@ use Imagify\Backup\FolderRules;
 use Imagify\Tests\Integration\TestCase;
 
 /**
- * Tests for \Imagify\Backup\FolderRules.
+ * Tests for \Imagify\Backup\FolderRules::write().
  *
  * @covers \Imagify\Backup\FolderRules::write
  * @covers \Imagify\Backup\FolderRules::has_rules
+ *
  * @group  Backup
  */
 class WriteTest extends TestCase {
@@ -30,12 +31,19 @@ class WriteTest extends TestCase {
 	private $dir;
 
 	/**
+	 * Filters added by the test, as hook and callback pairs.
+	 *
+	 * @var array[]
+	 */
+	private $filters = [];
+
+	/**
 	 * Creates the folder.
 	 */
 	public function set_up() {
 		parent::set_up();
 
-		$this->dir    = trailingslashit( get_temp_dir() ) . 'rules-fixture-' . uniqid() . '/';
+		$this->dir = trailingslashit( get_temp_dir() ) . 'rules-fixture-' . uniqid() . '/';
 
 		wp_mkdir_p( $this->dir );
 	}
@@ -46,178 +54,134 @@ class WriteTest extends TestCase {
 	public function tear_down() {
 		imagify_get_filesystem()->delete( $this->dir, true );
 
-		remove_all_filters( 'imagify_dir_conf_path' );
-		remove_all_filters( 'imagify_disable_dir_conf_edition' );
-		remove_all_filters( 'imagify_backup_folder_rules' );
+		foreach ( $this->filters as list( $hook, $callback ) ) {
+			remove_filter( $hook, $callback );
+		}
+
+		$this->filters = [];
 
 		parent::tear_down();
 	}
 
 	/**
-	 * Both directive families are written, with the markers.
+	 * Tests the files written in a folder by one or several runs of write().
+	 *
+	 * Each run of the configuration is followed by the checks of the same position in the expected results.
+	 *
+	 * @dataProvider configTestData
+	 *
+	 * @param array $config   Test configuration.
+	 * @param array $expected Expected results.
 	 */
-	public function testWritesBothDirectiveFamilies() {
-		$this->assertFalse( ( new FolderRules() )->has_rules( $this->dir ) );
-		$this->assertTrue( ( new FolderRules() )->write( $this->dir ) );
+	public function testShouldWriteTheFolderRules( $config, $expected ) {
+		$rules    = new FolderRules();
+		$target   = $this->dir . ( $config['target'] ?? '' );
+		$previous = [];
 
-		$contents = file_get_contents( $this->dir . '.htaccess' );
+		foreach ( $config['runs'] as $index => $run ) {
+			$checks = $expected['runs'][ $index ];
 
-		$this->assertStringContainsString( 'Require all denied', $contents );
-		$this->assertStringContainsString( 'Order deny,allow', $contents );
-		$this->assertStringContainsString( 'Deny from all', $contents );
-		$this->assertStringContainsString( FolderRules::MARKER_BEGIN, $contents );
-		$this->assertStringContainsString( FolderRules::MARKER_END, $contents );
-		$this->assertTrue( ( new FolderRules() )->has_rules( $this->dir ) );
-	}
+			$this->arrange( $run );
 
-	/**
-	 * Writing twice gives the same file.
-	 */
-	public function testIsIdempotent() {
-		$rules = new FolderRules();
-
-		$rules->write( $this->dir );
-		$first = file_get_contents( $this->dir . '.htaccess' );
-		$rules->write( $this->dir );
-
-		$this->assertSame( $first, file_get_contents( $this->dir . '.htaccess' ) );
-		$this->assertSame( 1, substr_count( $first, FolderRules::MARKER_BEGIN ) );
-	}
-
-	/**
-	 * What sits outside of the markers is kept, and a stale block is refreshed.
-	 */
-	public function testPreservesContentOutsideTheMarkers() {
-		$stale = "# Owner rule\nOptions -Indexes\n\n" . FolderRules::MARKER_BEGIN . "\nstale\n" . FolderRules::MARKER_END . "\n# Trailing rule\n";
-
-		file_put_contents( $this->dir . '.htaccess', $stale );
-
-		( new FolderRules() )->write( $this->dir );
-
-		$contents = file_get_contents( $this->dir . '.htaccess' );
-
-		$this->assertStringContainsString( "# Owner rule\nOptions -Indexes", $contents );
-		$this->assertStringContainsString( '# Trailing rule', $contents );
-		$this->assertStringNotContainsString( 'stale', $contents );
-		$this->assertStringContainsString( 'Require all denied', $contents );
-	}
-
-	/**
-	 * The block is appended to an existing file that has none.
-	 */
-	public function testAppendsToExistingFileWithoutBlock() {
-		file_put_contents( $this->dir . '.htaccess', "# Owner rule\n" );
-
-		( new FolderRules() )->write( $this->dir );
-
-		$contents = file_get_contents( $this->dir . '.htaccess' );
-
-		$this->assertStringStartsWith( '# Owner rule', $contents );
-		$this->assertStringContainsString( 'Require all denied', $contents );
-	}
-
-	/**
-	 * The IIS file is written when absent, with the full document.
-	 */
-	public function testWritesWebConfigWhenAbsent() {
-		( new FolderRules() )->write( $this->dir );
-
-		$contents = file_get_contents( $this->dir . 'web.config' );
-
-		$this->assertStringContainsString( '<configuration>', $contents );
-		$this->assertStringContainsString( '<system.webServer>', $contents );
-		$this->assertStringContainsString( '<fileExtensions allowUnlisted="false">', $contents );
-		$this->assertStringContainsString( '<clear />', $contents );
-		$this->assertStringContainsString( FolderRules::WEB_CONFIG_MARKER, $contents );
-	}
-
-	/**
-	 * The IIS file is refreshed when it is Imagify's.
-	 */
-	public function testRefreshesWebConfigOwnedByImagify() {
-		file_put_contents( $this->dir . 'web.config', '<?xml version="1.0"?>' . FolderRules::WEB_CONFIG_MARKER . '<configuration />' );
-
-		( new FolderRules() )->write( $this->dir );
-
-		$this->assertStringContainsString( '<clear />', file_get_contents( $this->dir . 'web.config' ) );
-	}
-
-	/**
-	 * The IIS file is left alone when it is not Imagify's.
-	 */
-	public function testLeavesForeignWebConfigUntouched() {
-		$foreign = '<?xml version="1.0"?><configuration><system.web /></configuration>';
-
-		file_put_contents( $this->dir . 'web.config', $foreign );
-
-		( new FolderRules() )->write( $this->dir );
-
-		$this->assertSame( $foreign, file_get_contents( $this->dir . 'web.config' ) );
-	}
-
-	/**
-	 * The index file is created when absent and kept when present.
-	 */
-	public function testCreatesIndexOnlyWhenAbsent() {
-		( new FolderRules() )->write( $this->dir );
-		$this->assertFileExists( $this->dir . 'index.php' );
-
-		file_put_contents( $this->dir . 'index.php', 'custom' );
-		( new FolderRules() )->write( $this->dir );
-
-		$this->assertSame( 'custom', file_get_contents( $this->dir . 'index.php' ) );
-	}
-
-	/**
-	 * The filters of the site-root writers have no effect.
-	 */
-	public function testSiteRootFiltersHaveNoEffect() {
-		add_filter( 'imagify_dir_conf_path', '__return_empty_string' );
-		add_filter( 'imagify_disable_dir_conf_edition', '__return_true' );
-
-		$this->assertTrue( ( new FolderRules() )->write( $this->dir ) );
-		$this->assertFileExists( $this->dir . '.htaccess' );
-	}
-
-	/**
-	 * The filter can append lines but not remove the deny rules.
-	 */
-	public function testFilterCanAppendButNotRemoveDenyRules() {
-		add_filter( 'imagify_backup_folder_rules', '__return_empty_array' );
-		( new FolderRules() )->write( $this->dir );
-		$this->assertStringContainsString( 'Require all denied', file_get_contents( $this->dir . '.htaccess' ) );
-
-		add_filter(
-			'imagify_backup_folder_rules',
-			function () {
-				return [ '# extra line' ];
+			if ( isset( $checks['has_rules_before'] ) ) {
+				$this->assertSame( $checks['has_rules_before'], $rules->has_rules( $target ) );
 			}
-		);
-		( new FolderRules() )->write( $this->dir );
 
-		$contents = file_get_contents( $this->dir . '.htaccess' );
+			$this->assertSame( $checks['result'], $rules->write( $target ) );
 
-		$this->assertStringContainsString( '# extra line', $contents );
-		$this->assertStringContainsString( 'Deny from all', $contents );
+			$this->assertWrittenFiles( $checks, $previous );
+
+			if ( isset( $checks['has_rules_after'] ) ) {
+				$this->assertSame( $checks['has_rules_after'], $rules->has_rules( $target ) );
+			}
+
+			$previous = array_merge( $previous, $this->read_files( $checks['track'] ?? [] ) );
+		}
+
+		if ( isset( $expected['folder_exists'] ) ) {
+			$this->assertSame( $expected['folder_exists'], is_dir( $target ) );
+		}
 	}
 
 	/**
-	 * A folder that does not exist is refused, without creating it.
+	 * Prepares the folder and the filters of a run.
+	 *
+	 * @param array $run Run configuration.
 	 */
-	public function testRefusesMissingFolder() {
-		$missing = $this->dir . 'missing/';
+	private function arrange( array $run ): void {
+		foreach ( $run['files'] ?? [] as $name => $contents ) {
+			file_put_contents( $this->dir . $name, $contents );
+		}
 
-		$this->assertFalse( ( new FolderRules() )->write( $missing ) );
-		$this->assertDirectoryDoesNotExist( $missing );
+		foreach ( $run['folders'] ?? [] as $name ) {
+			mkdir( $this->dir . $name ); // A folder where a file should be.
+		}
+
+		foreach ( $run['filters'] ?? [] as $hook => $value ) {
+			$callback = function () use ( $value ) {
+				return $value;
+			};
+
+			add_filter( $hook, $callback );
+
+			$this->filters[] = [ $hook, $callback ];
+		}
 	}
 
 	/**
-	 * A failed write is reported.
+	 * Asserts the files after a run.
+	 *
+	 * @param array $checks   Expected results of the run.
+	 * @param array $previous Contents of the files after the previous run, by file name.
 	 */
-	public function testReportsFailedWrite() {
-		mkdir( $this->dir . '.htaccess' ); // A folder where the file should be.
+	private function assertWrittenFiles( array $checks, array $previous ): void {
+		foreach ( $checks['contains'] ?? [] as $name => $needles ) {
+			foreach ( $needles as $needle ) {
+				$this->assertStringContainsString( $needle, file_get_contents( $this->dir . $name ) );
+			}
+		}
 
-		$this->assertFalse( ( new FolderRules() )->write( $this->dir ) );
-		$this->assertFalse( ( new FolderRules() )->has_rules( $this->dir ) );
+		foreach ( $checks['not_contains'] ?? [] as $name => $needles ) {
+			foreach ( $needles as $needle ) {
+				$this->assertStringNotContainsString( $needle, file_get_contents( $this->dir . $name ) );
+			}
+		}
+
+		foreach ( $checks['starts_with'] ?? [] as $name => $prefix ) {
+			$this->assertStringStartsWith( $prefix, file_get_contents( $this->dir . $name ) );
+		}
+
+		foreach ( $checks['equals'] ?? [] as $name => $contents ) {
+			$this->assertSame( $contents, file_get_contents( $this->dir . $name ) );
+		}
+
+		foreach ( $checks['unchanged'] ?? [] as $name ) {
+			$this->assertSame( $previous[ $name ], file_get_contents( $this->dir . $name ) );
+		}
+
+		foreach ( $checks['marker_count'] ?? [] as $name => $count ) {
+			$this->assertSame( $count, substr_count( file_get_contents( $this->dir . $name ), FolderRules::MARKER_BEGIN ) );
+		}
+
+		foreach ( $checks['exists'] ?? [] as $name ) {
+			$this->assertFileExists( $this->dir . $name );
+		}
+	}
+
+	/**
+	 * Reads files of the folder.
+	 *
+	 * @param string[] $names File names.
+	 *
+	 * @return array Contents by file name.
+	 */
+	private function read_files( array $names ): array {
+		$files = [];
+
+		foreach ( $names as $name ) {
+			$files[ $name ] = file_get_contents( $this->dir . $name );
+		}
+
+		return $files;
 	}
 }

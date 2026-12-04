@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Optimization\Process;
 
 use Imagify\Optimization\Process\WP;
+use Imagify\Tests\Integration\classes\Backup\BackupStateTrait;
 use Imagify\Tests\Integration\TestCase;
 use WP_Error;
 
@@ -14,10 +15,13 @@ use WP_Error;
  *
  * @covers \Imagify\Optimization\Process\AbstractProcess::optimize_size
  * @covers \Imagify\Optimization\Process\AbstractProcess::maybe_delete_failed_backup
+ *
  * @group  Backup
  * @group  Optimization
  */
-class FailedOptimizationBackupTest extends TestCase {
+class OptimizeSizeTest extends TestCase {
+	use BackupStateTrait;
+
 	/**
 	 * Attachment IDs created by the test.
 	 *
@@ -33,7 +37,7 @@ class FailedOptimizationBackupTest extends TestCase {
 	private $original_options = [];
 
 	/**
-	 * Prepares the settings: backup on, resizing off.
+	 * Prepares the settings (backup on, resizing off) and the backup state.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -41,6 +45,8 @@ class FailedOptimizationBackupTest extends TestCase {
 		if ( ! function_exists( 'imagecreatetruecolor' ) ) {
 			$this->markTestSkipped( 'GD is required to generate the fixtures.' );
 		}
+
+		$this->set_up_backup_state();
 
 		foreach ( [ 'backup', 'resize_larger', 'resize_larger_w' ] as $option ) {
 			$this->original_options[ $option ] = get_imagify_option( $option );
@@ -53,10 +59,11 @@ class FailedOptimizationBackupTest extends TestCase {
 	}
 
 	/**
-	 * Cleans up the attachments and the filters.
+	 * Cleans up the attachments, the files they left, the filters and the backup state.
 	 */
 	public function tear_down() {
 		foreach ( $this->attachment_ids as $attachment_id ) {
+			$this->delete_resized_copies( $attachment_id );
 			( new WP( $attachment_id ) )->delete_backup();
 			wp_delete_attachment( $attachment_id, true );
 		}
@@ -72,139 +79,85 @@ class FailedOptimizationBackupTest extends TestCase {
 		remove_all_filters( 'imagify_contexts_owning_backups' );
 		remove_all_filters( 'imagify_auto_optimize_attachment' );
 
+		$this->tear_down_backup_state();
+
 		parent::tear_down();
+
+		$this->reset_backup_caches();
 	}
 
 	/**
-	 * A backup created by a run that fails is deleted.
+	 * Tests the backup left by optimize_size() for the outcomes of the API call.
+	 *
+	 * @dataProvider configTestData
+	 *
+	 * @param array $config   Test configuration.
+	 * @param array $expected Expected results.
 	 */
-	public function testBackupCreatedByFailedRunIsDeleted() {
-		$this->mock_api_error( 'Invalid token' );
+	public function testShouldKeepOrDeleteTheBackup( $config, $expected ) {
+		foreach ( $config['filters'] as $hook => $value ) {
+			add_filter(
+				$hook,
+				function () use ( $value ) {
+					return $value;
+				}
+			);
+		}
 
-		$process = new WP( $this->create_attachment( 800, 600 ) );
-		$backup  = $process->get_media()->get_raw_backup_path();
-		$result  = $process->optimize_size( 'full', 0 );
+		if ( 'success' === $config['api']['type'] ) {
+			$this->mock_api_success();
+		} else {
+			$this->mock_api_error( $config['api']['message'] );
+		}
 
-		$this->assertSame( 'error', $result['status'] );
-		$this->assertFileDoesNotExist( $backup );
-	}
-
-	/**
-	 * A backup that existed before the run is kept.
-	 */
-	public function testBackupExistingBeforeRunIsKept() {
-		$this->mock_api_error( 'Invalid token' );
-
-		$process = new WP( $this->create_attachment( 800, 600 ) );
+		$process = new WP( $config['scaled'] ? $this->create_scaled_attachment() : $this->create_attachment( $config['width'], $config['height'] ) );
 		$media   = $process->get_media();
 		$backup  = $media->get_raw_backup_path();
 
+		if ( $config['scaled'] ) {
+			$this->assertNotSame( $media->get_raw_original_path(), $media->get_raw_fullsize_path(), 'The fixture must have a -scaled file.' );
+		}
+
+		// The backup folder exists, as on a site that already has backups.
 		wp_mkdir_p( dirname( $backup ) );
-		copy( $media->get_original_path(), $backup );
+
+		if ( $config['preexisting_backup'] ) {
+			copy( $media->get_original_path(), $backup );
+		}
+
+		if ( $config['resize'] ) {
+			update_imagify_option( 'resize_larger', 1 );
+			update_imagify_option( 'resize_larger_w', 1000 );
+		}
 
 		$result = $process->optimize_size( 'full', 0 );
 
-		$this->assertSame( 'error', $result['status'] );
-		$this->assertFileExists( $backup );
+		$this->assertSame( $expected['status'], $result['status'], (string) ( $result['error'] ?? '' ) );
+
+		if ( $expected['resizing_succeeded'] ) {
+			$this->assertStringNotContainsString( 'Resizing failed', (string) $result['error'] );
+		}
+
+		$this->assertBackupExists( $expected['backup_exists'], $backup );
+
+		if ( null !== $expected['scaled_backup_exists'] ) {
+			$this->assertBackupExists( $expected['scaled_backup_exists'], preg_replace( '/(\.)([^\.]+)$/', '-scaled.$2', $backup ) );
+		}
 	}
 
 	/**
-	 * The "already compressed" answer is not a failure: the backup is kept.
+	 * Asserts that a backup file exists or not.
+	 *
+	 * @param bool   $exists Whether the file must exist.
+	 * @param string $path   File path.
 	 */
-	public function testAlreadyOptimizedResponseKeepsBackup() {
-		$this->mock_api_error( 'This image is already compressed' );
+	private function assertBackupExists( bool $exists, string $path ): void {
+		if ( $exists ) {
+			$this->assertFileExists( $path );
+			return;
+		}
 
-		$process = new WP( $this->create_attachment( 800, 600 ) );
-		$backup  = $process->get_media()->get_raw_backup_path();
-		$result  = $process->optimize_size( 'full', 0 );
-
-		$this->assertSame( 'already_optimized', $result['status'], (string) ( $result['error'] ?? '' ) );
-		$this->assertFileExists( $backup );
-	}
-
-	/**
-	 * A successful run keeps the backup.
-	 */
-	public function testSuccessKeepsBackup() {
-		$this->mock_api_success();
-
-		$process = new WP( $this->create_attachment( 800, 600 ) );
-		$backup  = $process->get_media()->get_raw_backup_path();
-		$result  = $process->optimize_size( 'full', 0 );
-
-		$this->assertSame( 'success', $result['status'] );
-		$this->assertFileExists( $backup );
-	}
-
-	/**
-	 * A failed run that resized the file (no '-scaled' file) keeps the backup, the only full-resolution copy.
-	 */
-	public function testFailedRunAfterResizeWithoutScaledFileKeepsBackup() {
-		$this->mock_api_error( 'Invalid token' );
-
-		$process = new WP( $this->create_attachment( 2500, 1500 ) );
-		$backup  = $process->get_media()->get_raw_backup_path();
-
-		update_imagify_option( 'resize_larger', 1 );
-		update_imagify_option( 'resize_larger_w', 1000 );
-
-		$result = $process->optimize_size( 'full', 0 );
-
-		$this->assertSame( 'error', $result['status'], (string) ( $result['error'] ?? '' ) );
-		$this->assertStringNotContainsString( 'Resizing failed', (string) $result['error'] );
-		$this->assertFileExists( $backup );
-	}
-
-	/**
-	 * A failed run that resized the '-scaled' file keeps both backups.
-	 */
-	public function testFailedRunAfterResizeWithScaledFileKeepsBackups() {
-		$this->mock_api_error( 'Invalid token' );
-
-		$process = new WP( $this->create_scaled_attachment() );
-		$media   = $process->get_media();
-		$backup  = $media->get_raw_backup_path();
-
-		$this->assertNotSame( $media->get_raw_original_path(), $media->get_raw_fullsize_path(), 'The fixture must have a -scaled file.' );
-
-		update_imagify_option( 'resize_larger', 1 );
-		update_imagify_option( 'resize_larger_w', 1000 );
-
-		$result = $process->optimize_size( 'full', 0 );
-
-		$this->assertSame( 'error', $result['status'] );
-		$this->assertFileExists( $backup );
-		$this->assertFileExists( preg_replace( '/(\.)([^\.]+)$/', '-scaled.$2', $backup ) );
-	}
-
-	/**
-	 * A failed run on a '-scaled' fixture, with no resizing, deletes both copies it made.
-	 */
-	public function testFailedRunWithScaledFileDeletesBothCopies() {
-		$this->mock_api_error( 'Invalid token' );
-
-		$process = new WP( $this->create_scaled_attachment() );
-		$backup  = $process->get_media()->get_raw_backup_path();
-		$result  = $process->optimize_size( 'full', 0 );
-
-		$this->assertSame( 'error', $result['status'] );
-		$this->assertFileDoesNotExist( $backup );
-		$this->assertFileDoesNotExist( preg_replace( '/(\.)([^\.]+)$/', '-scaled.$2', $backup ) );
-	}
-
-	/**
-	 * A context that does not own its backups is never touched.
-	 */
-	public function testContextNotOwningBackupsIsNeverTouched() {
-		$this->mock_api_error( 'Invalid token' );
-		add_filter( 'imagify_contexts_owning_backups', '__return_empty_array' );
-
-		$process = new WP( $this->create_attachment( 800, 600 ) );
-		$backup  = $process->get_media()->get_raw_backup_path();
-		$result  = $process->optimize_size( 'full', 0 );
-
-		$this->assertSame( 'error', $result['status'] );
-		$this->assertFileExists( $backup );
+		$this->assertFileDoesNotExist( $path );
 	}
 
 	/**
@@ -300,6 +253,23 @@ class FailedOptimizationBackupTest extends TestCase {
 		$this->attachment_ids[] = $attachment_id;
 
 		return $attachment_id;
+	}
+
+	/**
+	 * Deletes the copies the resizing wrote next to the files of an attachment.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function delete_resized_copies( int $attachment_id ): void {
+		$media = ( new WP( $attachment_id ) )->get_media();
+
+		foreach ( [ $media->get_raw_original_path(), $media->get_raw_fullsize_path() ] as $path ) {
+			$info = pathinfo( (string) $path );
+
+			foreach ( (array) glob( $info['dirname'] . '/' . $info['filename'] . '-imagifyresized.*' ) as $copy ) {
+				wp_delete_file( $copy );
+			}
+		}
 	}
 
 	/**

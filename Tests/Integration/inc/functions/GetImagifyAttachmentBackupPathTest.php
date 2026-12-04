@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\inc\functions;
 
 use Imagify\Backup\Storage;
+use Imagify\Tests\Integration\classes\Backup\BackupStateTrait;
 use Imagify\Tests\Integration\TestCase;
 
 /**
@@ -11,9 +12,11 @@ use Imagify\Tests\Integration\TestCase;
  *
  * @covers ::get_imagify_attachment_backup_path
  * @covers ::get_imagify_backup_dir_path
+ *
  * @group  Backup
  */
 class GetImagifyAttachmentBackupPathTest extends TestCase {
+	use BackupStateTrait;
 
 	/**
 	 * No API call is involved.
@@ -23,11 +26,11 @@ class GetImagifyAttachmentBackupPathTest extends TestCase {
 	protected $useApi = false;
 
 	/**
-	 * Storage service.
+	 * Filters added by the test, as hook and callback pairs.
 	 *
-	 * @var Storage
+	 * @var array[]
 	 */
-	private $storage;
+	private $filters = [];
 
 	/**
 	 * Resets the state.
@@ -35,104 +38,95 @@ class GetImagifyAttachmentBackupPathTest extends TestCase {
 	public function set_up() {
 		parent::set_up();
 
-		$this->storage = apply_filters( 'imagify_container', null )->get( Storage::class );
-
-		delete_option( Storage::DIR_OPTION );
-		$this->storage->reset();
+		$this->set_up_backup_state();
 	}
 
 	/**
 	 * Cleans up.
 	 */
 	public function tear_down() {
-		delete_option( Storage::DIR_OPTION );
-		remove_all_filters( 'imagify_backup_directory' );
-		$this->storage->reset();
-
-		parent::tear_down();
-	}
-
-	/**
-	 * Without a dedicated folder the legacy folder is used, and nothing is written.
-	 */
-	public function testDefaultPathIsLegacyFolder() {
-		$basedir = get_imagify_upload_basedir();
-
-		$this->assertSame( $basedir . 'backup/', get_imagify_backup_dir_path() );
-		$this->assertSame( $basedir . 'backup/2026/11/x.jpg', get_imagify_attachment_backup_path( $basedir . '2026/11/x.jpg' ) );
-	}
-
-	/**
-	 * With a dedicated folder, the path moves and falls back to the legacy file when only that one exists.
-	 */
-	public function testLegacyFallback() {
-		$basedir = get_imagify_upload_basedir();
-		$legacy  = $basedir . 'backup-lab-legacy/';
-		$name    = Storage::DIR_PREFIX . 'labfallback';
-		$source  = $basedir . 'lab-restricted/x.jpg';
-
-		// The legacy root is the real "backup" folder: use a file inside it, removed afterwards.
-		$legacy_file = $basedir . 'backup/lab-restricted/x.jpg';
-		$existing    = is_dir( $basedir . 'backup' );
-
-		update_option( Storage::DIR_OPTION, $name );
-		$this->storage->reset();
-
-		$this->assertSame( $basedir . $name . '/', get_imagify_backup_dir_path() );
-		$this->assertSame( $basedir . $name . '/lab-restricted/x.jpg', get_imagify_attachment_backup_path( $source ) );
-
-		wp_mkdir_p( dirname( $legacy_file ) );
-		file_put_contents( $legacy_file, 'legacy' );
-		$this->storage->reset();
-
-		$this->assertSame( $legacy_file, get_imagify_attachment_backup_path( $source ) );
-
-		wp_mkdir_p( $basedir . $name . '/lab-restricted' );
-		file_put_contents( $basedir . $name . '/lab-restricted/x.jpg', 'new' );
-
-		$this->assertSame( $basedir . $name . '/lab-restricted/x.jpg', get_imagify_attachment_backup_path( $source ) );
-
-		imagify_get_filesystem()->delete( $basedir . $name, true );
-
-		if ( $existing ) {
-			imagify_get_filesystem()->delete( dirname( $legacy_file ), true );
-		} else {
-			imagify_get_filesystem()->delete( $basedir . 'backup', true );
+		foreach ( $this->filters as list( $hook, $callback ) ) {
+			remove_filter( $hook, $callback );
 		}
 
-		unset( $legacy );
+		$this->filters = [];
+
+		$this->tear_down_backup_state();
+
+		parent::tear_down();
+
+		$this->reset_backup_caches();
 	}
 
 	/**
-	 * A customized folder wins over the dedicated one.
+	 * Tests the backup folder and the backup path of a file.
+	 *
+	 * @dataProvider configTestData
+	 *
+	 * @param array $config   Test configuration.
+	 * @param array $expected Expected results.
 	 */
-	public function testFilteredFolderWins() {
-		$basedir = get_imagify_upload_basedir();
+	public function testShouldReturnTheBackupPaths( $config, $expected ) {
+		$this->skipUnlessSite( $config['site'] );
 
-		update_option( Storage::DIR_OPTION, Storage::DIR_PREFIX . 'labfiltered' );
-		add_filter(
-			'imagify_backup_directory',
-			function () use ( $basedir ) {
-				return $basedir . 'lab-custom/';
+		if ( null !== $config['dir_option'] ) {
+			update_option( Storage::DIR_OPTION, $config['dir_option'] );
+		}
+
+		foreach ( $config['filters'] as $hook => $value ) {
+			$value    = $this->resolve( $value );
+			$callback = function () use ( $value ) {
+				return $value;
+			};
+
+			add_filter( $hook, $callback );
+
+			$this->filters[] = [ $hook, $callback ];
+		}
+
+		$this->reset_backup_caches();
+
+		if ( $config['new_site'] ) {
+			$this->assertEachSiteHasItsOwnFolder();
+			return;
+		}
+
+		$this->assertBackupPaths( $config['source'], $expected );
+
+		foreach ( $config['steps'] as $index => $step ) {
+			foreach ( $step['files'] as $path => $contents ) {
+				wp_mkdir_p( dirname( $this->resolve( $path ) ) );
+				file_put_contents( $this->resolve( $path ), $contents );
 			}
-		);
-		$this->storage->reset();
 
-		$this->assertSame( $basedir . 'lab-custom/', get_imagify_backup_dir_path() );
-		$this->assertSame( $basedir . 'lab-custom/a.jpg', get_imagify_attachment_backup_path( $basedir . 'a.jpg' ) );
+			$this->reset_backup_caches();
+			$this->assertBackupPaths( $config['source'], $expected['steps'][ $index ] );
+		}
 	}
 
 	/**
-	 * Each site of a multisite has its own backup folder.
+	 * Asserts the backup folder and the backup path of a file.
+	 *
+	 * @param string $source   Path of the file, with placeholders.
+	 * @param array  $expected Expected `dir_path` and `attachment_path`, with placeholders.
 	 */
-	public function testEachSiteHasItsOwnFolder() {
-		$this->skipUnlessSite( 'multisite' );
+	private function assertBackupPaths( string $source, array $expected ): void {
+		if ( isset( $expected['dir_path'] ) ) {
+			$this->assertSame( $this->resolve( $expected['dir_path'] ), get_imagify_backup_dir_path() );
+		}
 
+		$this->assertSame( $this->resolve( $expected['attachment_path'] ), get_imagify_attachment_backup_path( $this->resolve( $source ) ) );
+	}
+
+	/**
+	 * Asserts that each site of a multisite has its own backup folder.
+	 */
+	private function assertEachSiteHasItsOwnFolder(): void {
 		$main_dir = get_imagify_backup_dir_path();
 		$blog_id  = self::factory()->blog->create();
 
 		switch_to_blog( $blog_id );
-		$this->storage->reset();
+		$this->reset_backup_caches();
 
 		$site_basedir = get_imagify_upload_basedir();
 
@@ -141,9 +135,22 @@ class GetImagifyAttachmentBackupPathTest extends TestCase {
 		$this->assertNotSame( $main_dir, get_imagify_backup_dir_path() );
 
 		restore_current_blog();
-		$this->storage->reset();
+		$this->reset_backup_caches();
 
 		$this->assertSame( $main_dir, get_imagify_backup_dir_path() );
 		$this->assertNotSame( $site_basedir, get_imagify_upload_basedir() );
+	}
+
+	/**
+	 * Replaces the placeholders of a value.
+	 *
+	 * `{basedir}` is the uploads folder.
+	 *
+	 * @param mixed $value Value with placeholders.
+	 *
+	 * @return mixed
+	 */
+	private function resolve( $value ) {
+		return is_string( $value ) ? str_replace( '{basedir}', get_imagify_upload_basedir(), $value ) : $value;
 	}
 }

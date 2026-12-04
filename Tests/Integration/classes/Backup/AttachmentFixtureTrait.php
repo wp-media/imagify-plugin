@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Imagify\Tests\Integration\classes\Backup;
 
+use Imagify\Backup\Storage;
 use Imagify\Optimization\Process\WP;
 
 /**
@@ -78,6 +79,40 @@ trait AttachmentFixtureTrait {
 		copy( $media->get_raw_original_path(), $backup );
 
 		return $backup;
+	}
+
+	/**
+	 * Create an attachment whose backup sits in the legacy folder, with a replaced (optimized) file.
+	 *
+	 * @return array{0:int,1:string} The attachment ID and the SHA-256 of the original.
+	 */
+	private function create_legacy_attachment(): array {
+		$id     = $this->create_image_attachment();
+		$media  = ( new WP( $id ) )->get_media();
+		$hash   = hash_file( 'sha256', $media->get_raw_original_path() );
+		$backup = $this->create_backup_copy( $id );
+
+		$this->assertStringStartsWith( apply_filters( 'imagify_container', null )->get( Storage::class )->get_legacy_root(), $backup );
+
+		file_put_contents( $media->get_raw_original_path(), 'optimized' );
+
+		return [ $id, $hash ];
+	}
+
+	/**
+	 * Assert that a restore gives back the original file.
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $hash SHA-256 of the original.
+	 *
+	 * @return void
+	 */
+	private function assertRestoreWorks( int $id, string $hash ): void {
+		$process = new WP( $id );
+
+		$this->assertTrue( $process->get_media()->has_backup() );
+		$this->assertTrue( $process->restore() );
+		$this->assertSame( $hash, hash_file( 'sha256', $process->get_media()->get_raw_original_path() ) );
 	}
 
 	/**
