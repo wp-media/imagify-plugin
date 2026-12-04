@@ -86,6 +86,38 @@ class Test_SslVerification extends TestCase {
 	}
 
 	/**
+	 * Test: image uploads go through get_curl_ssl_options() before any request is sent.
+	 *
+	 * The filter callback throws so the request is never sent: curl_http_call() turns the exception into a WP_Error.
+	 */
+	public function testShouldApplyTheTlsOptionsToImageUploads() {
+		$checked_url = null;
+
+		add_filter(
+			'https_ssl_verify',
+			function ( $verify, $url = '' ) use ( &$checked_url ) {
+				$checked_url = $url;
+
+				throw new \Exception( 'imagify-tls-options-reached' );
+			},
+			10,
+			2
+		);
+
+		$file = get_temp_dir() . 'imagify-tls-upload.jpg';
+
+		file_put_contents( $file, 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$result = Imagify::get_instance()->upload_image( [ 'image' => $file ] );
+
+		unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+
+		$this->assertSame( Imagify::API_ENDPOINT . 'upload/', $checked_url );
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'imagify-tls-options-reached', $result->get_error_message() );
+	}
+
+	/**
 	 * Test: the core `https_ssl_verify` filter is the only way to turn verification off for cURL requests.
 	 */
 	public function testShouldHonourCoreFilterOnCurlRequests() {

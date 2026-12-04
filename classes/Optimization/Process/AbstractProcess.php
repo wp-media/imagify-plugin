@@ -1961,7 +1961,7 @@ abstract class AbstractProcess implements ProcessInterface {
 
 			// Size data.
 			$data['success'] = false;
-			$data['error']   = $response->get_error_message();
+			$data['error']   = wp_strip_all_tags( $response->get_error_message() ); // The API response is untrusted.
 
 			// Status.
 			if ( false !== strpos( $data['error'], 'This image is already compressed' ) ) {
@@ -1991,8 +1991,11 @@ abstract class AbstractProcess implements ProcessInterface {
 
 			if ( property_exists( $response, 'message' ) ) {
 				// The API response is untrusted: never store markup from it.
-				$message         = is_string( $response->message ) ? wp_strip_all_tags( $response->message ) : '';
-				$data['message'] = imagify_translate_api_message( $message );
+				$message = is_string( $response->message ) ? wp_strip_all_tags( $response->message ) : '';
+
+				if ( '' !== $message ) {
+					$data['message'] = imagify_translate_api_message( $message );
+				}
 			}
 
 			$data['original_size']  = $response->original_size;
@@ -2036,7 +2039,7 @@ abstract class AbstractProcess implements ProcessInterface {
 			 * WP_Error branch above and are not flagged, so they keep being retried.
 			 */
 			$data['success']         = false;
-			$data['error']           = $data['message'];
+			$data['error']           = $data['message'] ?? '';
 			$data['permanent_error'] = true;
 		}
 		// Store.

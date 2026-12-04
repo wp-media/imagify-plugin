@@ -175,6 +175,37 @@ function get_imagify_max_image_size() {
 }
 
 /**
+ * Filter a message that may contain text from our servers before it is printed or sent as HTML.
+ *
+ * The API response is untrusted input: only the markup our own translated messages use is kept.
+ *
+ * @since 2.3.6
+ *
+ * @param  mixed $message The message.
+ * @return string         The filtered message. An empty string if the message is not a string.
+ */
+function imagify_kses_api_message( $message ) {
+	if ( ! is_string( $message ) ) {
+		return '';
+	}
+
+	return wp_kses(
+		$message,
+		[
+			'a'      => [
+				'href'   => true,
+				'rel'    => true,
+				'target' => true,
+			],
+			'br'     => true,
+			'code'   => true,
+			'em'     => true,
+			'strong' => true,
+		]
+	);
+}
+
+/**
  * Translate a message from our servers.
  *
  * @since 1.6.10

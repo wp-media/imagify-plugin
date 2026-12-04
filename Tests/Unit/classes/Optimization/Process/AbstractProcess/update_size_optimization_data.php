@@ -65,6 +65,62 @@ class Test_UpdateSizeOptimizationData extends TestCase {
 	}
 
 	/**
+	 * Test: markup in an API error is never stored.
+	 */
+	public function testStripsMarkupFromTheApiError(): void {
+		Functions\when( 'is_wp_error' )->justReturn( true );
+
+		$process = $this->get_process();
+
+		$process->update_size_optimization_data(
+			new WP_Error( 'error 400', 'Failed<img src=x onerror="alert(1)">' ),
+			'full',
+			1
+		);
+
+		$this->assertSame( 'Failed', $this->stored['full']['error'] );
+	}
+
+	/**
+	 * Test: a message that is empty once stripped, or is not a string, is not stored.
+	 *
+	 * @dataProvider provideEmptyMessages
+	 *
+	 * @param mixed $message The API message.
+	 */
+	public function testDoesNotStoreAnEmptyMessage( $message ): void {
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		$process = $this->get_process();
+
+		$process->update_size_optimization_data(
+			(object) [
+				'message'       => $message,
+				'original_size' => 100,
+				'new_size'      => 80,
+			],
+			'full',
+			1
+		);
+
+		$this->assertTrue( $this->stored['full']['success'] );
+		$this->assertArrayNotHasKey( 'message', $this->stored['full'] );
+	}
+
+	/**
+	 * Messages that leave nothing to display.
+	 *
+	 * @return array
+	 */
+	public function provideEmptyMessages(): array {
+		return [
+			'markup only' => [ '<img src=x onerror="alert(1)">' ],
+			'array'       => [ [ '<b>x</b>' ] ],
+			'empty'       => [ '' ],
+		];
+	}
+
+	/**
 	 * Builds a process whose data layer records what it is asked to store.
 	 *
 	 * @return ProcessStub
