@@ -36,6 +36,32 @@ class Test_UpdateSizeOptimizationData extends TestCase {
 		$this->stored = [];
 
 		Functions\when( 'imagify_translate_api_message' )->returnArg();
+		Functions\when( 'wp_strip_all_tags' )->alias(
+			function ( $text ) {
+				return trim( strip_tags( $text ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags
+			}
+		);
+	}
+
+	/**
+	 * Test: markup in the API message is never stored.
+	 */
+	public function testStripsMarkupFromTheApiMessage(): void {
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		$process = $this->get_process();
+
+		$process->update_size_optimization_data(
+			(object) [
+				'message'       => 'Done<img src=x onerror="alert(1)">',
+				'original_size' => 100,
+				'new_size'      => 80,
+			],
+			'full',
+			1
+		);
+
+		$this->assertSame( 'Done', $this->stored['full']['message'] );
 	}
 
 	/**

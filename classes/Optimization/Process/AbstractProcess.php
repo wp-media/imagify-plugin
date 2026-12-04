@@ -1990,7 +1990,9 @@ abstract class AbstractProcess implements ProcessInterface {
 			$data['success'] = true;
 
 			if ( property_exists( $response, 'message' ) ) {
-				$data['message'] = imagify_translate_api_message( $response->message );
+				// The API response is untrusted: never store markup from it.
+				$message         = is_string( $response->message ) ? wp_strip_all_tags( $response->message ) : '';
+				$data['message'] = imagify_translate_api_message( $message );
 			}
 
 			$data['original_size']  = $response->original_size;

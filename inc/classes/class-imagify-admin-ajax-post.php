@@ -860,7 +860,23 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 		$response = get_imagify_status( $api_key );
 
 		if ( is_wp_error( $response ) ) {
-			imagify_die( $response );
+			// assets/js/options.js inserts this message as HTML: the API response is untrusted, so filter it here.
+			imagify_die(
+				wp_kses(
+					imagify_translate_api_message( $response->get_error_message() ),
+					[
+						'a'      => [
+							'href'   => true,
+							'rel'    => true,
+							'target' => true,
+						],
+						'br'     => true,
+						'code'   => true,
+						'em'     => true,
+						'strong' => true,
+					]
+				)
+			);
 		}
 
 		/*
