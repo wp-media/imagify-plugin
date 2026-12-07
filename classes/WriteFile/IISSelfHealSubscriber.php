@@ -32,7 +32,7 @@ class IISSelfHealSubscriber implements SubscriberInterface {
 	public static function get_subscribed_events() {
 		return [
 			// @action imagify_upgrade
-			'imagify_upgrade' => 'maybe_self_heal_static_content',
+			'imagify_upgrade' => [ 'maybe_self_heal_static_content', 10, 2 ],
 		];
 	}
 
@@ -71,29 +71,32 @@ class IISSelfHealSubscriber implements SubscriberInterface {
 			return;
 		}
 
+		$this->self_heal_conf( $webp_conf );
+		$this->self_heal_conf( $avif_conf );
+	}
+
+	/**
+	 * Remove a writer's stray `<staticContent>`/`<mimeMap>` entries, then re-add the
+	 * current leaf `<mimeMap>` when the setting that writes it is still on.
+	 *
+	 * Never fatals: the writer is only touched when its file exists and is writable.
+	 *
+	 * @since 2.3.4
+	 *
+	 * @param \Imagify\WriteFile\AbstractIISDirConfFile $conf IIS conf writer (WebP or AVIF).
+	 */
+	private function self_heal_conf( $conf ) {
 		$filesystem = \Imagify_Filesystem::get_instance();
+		$ready      = $filesystem->exists( $conf->get_file_path() ) && ! is_wp_error( $conf->is_file_writable() );
 
-		$webp_ready = $filesystem->exists( $webp_conf->get_file_path() ) && ! is_wp_error( $webp_conf->is_file_writable() );
-		$avif_ready = $filesystem->exists( $avif_conf->get_file_path() ) && ! is_wp_error( $avif_conf->is_file_writable() );
-
-		if ( $webp_ready ) {
-			$webp_conf->remove();
-		}
-
-		if ( $avif_ready ) {
-			$avif_conf->remove();
-		}
-
-		if ( ! get_imagify_option( 'display_nextgen' ) ) {
+		if ( ! $ready ) {
 			return;
 		}
 
-		if ( $webp_ready ) {
-			$webp_conf->add();
-		}
+		$conf->remove();
 
-		if ( $avif_ready ) {
-			$avif_conf->add();
+		if ( get_imagify_option( 'display_nextgen' ) ) {
+			$conf->add();
 		}
 	}
 }
