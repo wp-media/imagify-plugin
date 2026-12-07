@@ -21,7 +21,7 @@ class MaybeSelfHealStaticContentTest extends TestCase {
 	public function testBailsOutWhenSiteIsAlreadyOnFixedVersion() {
 		$subscriber = new IISSelfHealSubscriber();
 
-		$this->assertNull( $subscriber->maybe_self_heal_static_content( '2.3.5', '2.3.5' ) );
+		$this->assertNull( $subscriber->maybe_self_heal_static_content( '2.3.6', '2.3.6' ) );
 		$this->assertNull( $subscriber->maybe_self_heal_static_content( '2.4.0', '2.4.0' ) );
 	}
 }

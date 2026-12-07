@@ -22,7 +22,7 @@ class IISSelfHealSubscriber implements SubscriberInterface {
 	 *
 	 * @var string
 	 */
-	const FIXED_IN_VERSION = '2.3.5';
+	const FIXED_IN_VERSION = '2.3.6';
 
 	/**
 	 * Returns an array of events this subscriber listens to.
@@ -71,32 +71,38 @@ class IISSelfHealSubscriber implements SubscriberInterface {
 			return;
 		}
 
-		$this->self_heal_conf( $webp_conf );
-		$this->self_heal_conf( $avif_conf );
+		$confs = array_filter( [ $webp_conf, $avif_conf ], [ $this, 'needs_self_heal' ] );
+
+		// Both removes before either add: a remove() keyed on `starts-with(@name,…)`
+		// strips a writer's whole legacy wrapper, including a sibling format's
+		// mimeMap that an interleaved add() may already have merged into it.
+		foreach ( $confs as $conf ) {
+			$conf->remove();
+		}
+
+		if ( get_imagify_option( 'display_nextgen' ) ) {
+			foreach ( $confs as $conf ) {
+				$conf->add();
+			}
+		}
 	}
 
 	/**
-	 * Remove a writer's stray `<staticContent>`/`<mimeMap>` entries, then re-add the
-	 * current leaf `<mimeMap>` when the setting that writes it is still on.
+	 * Tell if a writer's file exists, is writable, and still carries the legacy
+	 * Imagify-named wrapper the root-cause fix replaced. Only those installs are
+	 * touched, so a site without the old wrapper keeps any foreign mimeMap of the
+	 * same extension untouched.
 	 *
-	 * Never fatals: the writer is only touched when its file exists and is writable.
-	 *
-	 * @since 2.3.4
+	 * @since 2.3.6
 	 *
 	 * @param \Imagify\WriteFile\AbstractIISDirConfFile $conf IIS conf writer (WebP or AVIF).
+	 * @return bool
 	 */
-	private function self_heal_conf( $conf ) {
+	private function needs_self_heal( $conf ): bool {
 		$filesystem = \Imagify_Filesystem::get_instance();
-		$ready      = $filesystem->exists( $conf->get_file_path() ) && ! is_wp_error( $conf->is_file_writable() );
 
-		if ( ! $ready ) {
-			return;
-		}
-
-		$conf->remove();
-
-		if ( get_imagify_option( 'display_nextgen' ) ) {
-			$conf->add();
-		}
+		return $filesystem->exists( $conf->get_file_path() )
+			&& ! is_wp_error( $conf->is_file_writable() )
+			&& $conf->has_legacy_marker();
 	}
 }

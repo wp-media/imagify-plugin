@@ -28,6 +28,28 @@ abstract class AbstractIISDirConfFile extends AbstractWriteDirConfFile {
 	}
 
 	/**
+	 * Tell if the file still has a legacy Imagify-named `<staticContent>` wrapper
+	 * (the shape older versions wrote, before the root-cause fix for issue #509).
+	 * Used to scope the self-heal migration to installs that actually need it.
+	 *
+	 * @since 2.3.6
+	 *
+	 * @return bool
+	 */
+	public function has_legacy_marker(): bool {
+		$doc = $this->get_file_contents();
+
+		if ( is_wp_error( $doc ) ) {
+			return false;
+		}
+
+		$xpath  = new \DOMXPath( $doc );
+		$marker = static::TAG_NAME;
+
+		return $xpath->query( ".//*[starts-with(@name,'$marker')]" )->length > 0;
+	}
+
+	/**
 	 * Insert new contents into the directory conf file.
 	 * Replaces existing marked info. Creates file if none exists.
 	 *
