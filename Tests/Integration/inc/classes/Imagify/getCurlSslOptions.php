@@ -14,11 +14,11 @@ use Imagify\Tests\Integration\TestCase;
  */
 class Test_GetCurlSslOptions extends TestCase {
 	/**
-	 * URL received by the `https_ssl_verify` filter.
+	 * Value and URL received by the `https_ssl_verify` filter.
 	 *
-	 * @var string|null
+	 * @var array|null
 	 */
-	private $filtered_url;
+	private $filtered;
 
 	/**
 	 * Removes the filters added by the test.
@@ -26,13 +26,16 @@ class Test_GetCurlSslOptions extends TestCase {
 	 * @return void
 	 */
 	public function tear_down() {
+		remove_all_filters( 'http_request_args' );
 		remove_all_filters( 'https_ssl_verify' );
 
 		parent::tear_down();
 	}
 
 	/**
-	 * Test: the TLS options verify the peer and host against the WordPress CA bundle, unless the core filter turns them off.
+	 * Test: the TLS options follow the same settings as WordPress' own HTTP requests.
+	 *
+	 * In the fixture, `'default'` stands for the CA bundle shipped with WordPress.
 	 *
 	 * @dataProvider configTestData
 	 *
@@ -42,29 +45,51 @@ class Test_GetCurlSslOptions extends TestCase {
 	 * @return void
 	 */
 	public function testShouldReturnExpected( $config, $expected ) {
-		$this->filtered_url = null;
+		$default_ca_file = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
+		$this->filtered  = null;
+
+		if ( $config['request_args'] ) {
+			add_filter(
+				'http_request_args',
+				function ( $args ) use ( $config ) {
+					return array_merge( $args, $config['request_args'] );
+				}
+			);
+		}
 
 		add_filter(
 			'https_ssl_verify',
 			function ( $verify, $url = '' ) use ( $config ) {
-				$this->filtered_url = $url;
+				$this->filtered = [
+					'value' => $verify,
+					'url'   => $url,
+				];
 
-				return null === $config['filter_value'] ? $verify : $config['filter_value'];
+				return null === $config['ssl_verify_filter'] ? $verify : $config['ssl_verify_filter'];
 			},
 			10,
 			2
 		);
 
-		$url     = Imagify::API_ENDPOINT . $config['endpoint'];
+		$url     = Imagify::API_ENDPOINT . 'upload/';
 		$options = $this->get_reflective_method( 'get_curl_ssl_options', Imagify::class )->invoke( Imagify::get_instance(), $url );
 
-		if ( $expected['ca_bundle'] ) {
-			$expected['options'][ CURLOPT_CAINFO ] = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
+		$expected_options = [
+			CURLOPT_SSL_VERIFYPEER => $expected['verify'],
+			CURLOPT_SSL_VERIFYHOST => $expected['verify'] ? 2 : 0,
+		];
 
-			$this->assertFileExists( $expected['options'][ CURLOPT_CAINFO ] );
+		if ( $expected['verify'] ) {
+			$expected_options[ CURLOPT_CAINFO ] = 'default' === $expected['ca_file'] ? $default_ca_file : $expected['ca_file'];
 		}
 
-		$this->assertSame( $expected['options'], $options );
-		$this->assertSame( $url, $this->filtered_url );
+		$this->assertSame( $expected_options, $options );
+		$this->assertSame(
+			[
+				'value' => 'default' === $expected['filter_value'] ? $default_ca_file : $expected['filter_value'],
+				'url'   => $url,
+			],
+			$this->filtered
+		);
 	}
 }
