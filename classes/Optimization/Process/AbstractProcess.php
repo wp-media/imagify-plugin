@@ -431,6 +431,8 @@ abstract class AbstractProcess implements ProcessInterface {
 
 				if ( $next_gen ) {
 					// We have at least one next-gen conversion to do: create a temporary backup.
+					$this->prepare_backup_storage();
+
 					$backuped = $this->get_original_file()->backup( $media->get_raw_backup_path() );
 
 					if ( $backuped ) {

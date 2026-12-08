@@ -114,7 +114,7 @@ class MigrateTest extends TestCase {
 				$this->assertStorage( $checks['before'], $storage, $names );
 			}
 
-			$this->arrange_step( $step );
+			$this->arrange_step( $step, $storage );
 
 			if ( ! empty( $step['new_storage'] ) ) {
 				$storage = $this->make_storage( array_merge( $config['storage'], $step['storage'] ?? [] ) );
@@ -184,11 +184,20 @@ class MigrateTest extends TestCase {
 	/**
 	 * Applies what a step changes before it runs.
 	 *
-	 * @param array $step Step configuration.
+	 * @param array         $step    Step configuration.
+	 * @param StorageDouble $storage The storage.
 	 */
-	private function arrange_step( array $step ): void {
+	private function arrange_step( array $step, StorageDouble $storage ): void {
 		foreach ( $step['remove'] ?? [] as $path ) {
 			rmdir( $this->base . $path );
+		}
+
+		foreach ( $step['create'] ?? [] as $path ) {
+			wp_mkdir_p( $this->base . $path );
+		}
+
+		if ( ! empty( $step['create'] ) ) {
+			$storage->reset();
 		}
 
 		if ( ! empty( $step['forget_dedicated'] ) ) {

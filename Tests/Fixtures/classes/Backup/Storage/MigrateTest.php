@@ -445,5 +445,58 @@ return [
 				],
 			],
 		],
+
+		// A legacy folder that comes back after the move ran does not capture the new writes.
+		'shouldNotWriteInARecreatedLegacyRootAfterAFreshMigration' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'steps' => [
+						[ 'action' => 'migrate' ],
+						[
+							'action' => 'prepare_for_write',
+							'create' => [ 'backup' ],
+						],
+					],
+				]
+			),
+			'expected' => [
+				'steps' => [
+					[ 'result' => 'fresh' ],
+					[
+						'dedicated_count' => 1,
+						'root'            => '{dedicated}/',
+						'has_rules'       => [ '{dedicated}' => true ],
+					],
+				],
+			],
+		],
+
+		// A write made before the first move keeps the legacy root, so the move can still happen.
+		'shouldLetTheFirstMoveHappenAfterAWriteBeforeIt' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'dirs'  => [ 'backup' ],
+					'steps' => [
+						[ 'action' => 'prepare_for_write' ],
+						[ 'action' => 'migrate' ],
+					],
+				]
+			),
+			'expected' => [
+				'steps' => [
+					[
+						'dedicated_count' => 0,
+						'root'            => '{base}backup/',
+					],
+					[
+						'result'          => 'moved',
+						'dedicated_count' => 1,
+						'missing'         => [ '{base}backup/' ],
+					],
+				],
+			],
+		],
 	],
 ];
