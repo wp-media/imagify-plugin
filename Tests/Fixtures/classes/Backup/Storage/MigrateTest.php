@@ -356,5 +356,39 @@ return [
 				],
 			],
 		],
+
+		// The stored folder keeps being the root, with the legacy fallback and the rules, when an opt-out comes later.
+		'shouldKeepTheStoredFolderAsRootAfterAnOptOut' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'dirs'       => [ 'backup', 'imagify-backup-abc123' ],
+					'dir_option' => 'imagify-backup-abc123',
+					'filters'    => [ 'imagify_backup_folder_move' => false ],
+					'steps'      => [
+						[ 'action' => 'migrate' ],
+						[ 'action' => 'prepare_for_write' ],
+					],
+				]
+			),
+			'expected' => [
+				'steps' => [
+					[
+						'result'          => 'disabled',
+						'root'            => '{base}imagify-backup-abc123/',
+						'legacy_fallback' => true,
+						'has_rules'       => [
+							'{base}backup/'                => true,
+							'{base}imagify-backup-abc123/' => true,
+						],
+					],
+					[
+						'root'               => '{base}imagify-backup-abc123/',
+						'dir_name_unchanged' => true,
+						'dedicated_count'    => 1,
+					],
+				],
+			],
+		],
 	],
 ];

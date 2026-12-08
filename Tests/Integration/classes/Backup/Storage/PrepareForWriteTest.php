@@ -102,6 +102,12 @@ class PrepareForWriteTest extends TestCase {
 			$this->filters[] = [ $hook, $callback ];
 		}
 
+		if ( ! empty( $config['stored_folder'] ) ) {
+			wp_mkdir_p( $this->storage->get_uploads_root() . $config['stored_folder'] );
+			update_option( Storage::DIR_OPTION, $config['stored_folder'] );
+			$this->reset_backup_caches();
+		}
+
 		$id = $this->create_image_attachment();
 
 		foreach ( $config['steps'] as $index => $step ) {

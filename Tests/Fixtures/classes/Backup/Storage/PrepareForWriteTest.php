@@ -55,5 +55,22 @@ return [
 				],
 			],
 		],
+
+		// A folder stored before the opt-out keeps receiving the backups and the new writes.
+		'shouldKeepUsingTheStoredFolderAfterAnOptOut' => [
+			'config'   => [
+				'filters'       => [ 'imagify_backup_folder_move' => false ],
+				'stored_folder' => 'imagify-backup-stored1',
+				'steps'         => [ 'prepare_for_write' ],
+			],
+			'expected' => [
+				'steps' => [
+					[
+						'dir_option' => 'imagify-backup-stored1',
+						'path_in'    => 'dedicated',
+					],
+				],
+			],
+		],
 	],
 ];

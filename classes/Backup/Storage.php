@@ -154,7 +154,7 @@ class Storage {
 	/**
 	 * Get the folder where backups are written, with a trailing slash. This never writes anything.
 	 *
-	 * It is the dedicated folder once stored, the legacy root otherwise.
+	 * It is the dedicated folder once stored, whatever the opt-out, the legacy root otherwise.
 	 *
 	 * @return string
 	 */
@@ -162,7 +162,7 @@ class Storage {
 		$blog_id = get_current_blog_id();
 
 		if ( ! isset( $this->roots[ $blog_id ] ) ) {
-			$name = $this->is_move_disabled() ? '' : $this->get_dir_name();
+			$name = $this->get_dir_name();
 
 			if ( '' !== $name && '' !== $this->get_uploads_root() ) {
 				$this->roots[ $blog_id ] = $this->get_uploads_root() . $name . '/';
@@ -181,7 +181,6 @@ class Storage {
 	 */
 	public function has_legacy_fallback(): bool {
 		return '' !== $this->get_dir_name()
-			&& ! $this->is_move_disabled()
 			&& '' === $this->get_filtered_root()
 			&& $this->has_legacy_root();
 	}
@@ -307,7 +306,8 @@ class Storage {
 		if ( $this->is_move_disabled() ) {
 			$state = 'disabled';
 			$code  = 'filter';
-			$roots = [ '' !== $filtered ? $filtered : $legacy ];
+			$name  = $this->get_dir_name();
+			$roots = [ '' !== $filtered ? $filtered : $legacy, '' !== $name ? $this->get_uploads_root() . $name . '/' : '' ];
 		} elseif ( '' !== $filtered ) {
 			$state = 'filtered';
 			$code  = 'filter';
