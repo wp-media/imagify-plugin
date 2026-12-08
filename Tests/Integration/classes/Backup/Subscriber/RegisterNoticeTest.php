@@ -30,6 +30,12 @@ class RegisterNoticeTest extends TestCase {
 	 * @param array $expected Expected results.
 	 */
 	public function testShouldRegisterTheNoticeAsDismissible( $config, $expected ) {
-		$this->assertContains( $expected['notice_id'], apply_filters( 'imagify_notices', $config['notices'] ) );
+		if ( 'single' === $config['site'] ) {
+			$this->skipUnlessSite( 'single' );
+		} elseif ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Runs on a multisite site only.' );
+		}
+
+		$this->assertContains( str_replace( '{blog_id}', (string) get_current_blog_id(), $expected['notice_id'] ), apply_filters( 'imagify_notices', $config['notices'] ) );
 	}
 }

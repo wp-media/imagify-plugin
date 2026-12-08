@@ -154,9 +154,18 @@ class Subscriber implements SubscriberInterface {
 	 */
 	public function register_notice( $notice_ids ): array {
 		$notice_ids   = (array) $notice_ids;
-		$notice_ids[] = self::NOTICE_ID;
+		$notice_ids[] = $this->get_notice_id();
 
 		return $notice_ids;
+	}
+
+	/**
+	 * Get the ID of the notice for the current site: the rules cover one site, so the dismissal is per site too.
+	 *
+	 * @return string
+	 */
+	public function get_notice_id(): string {
+		return is_multisite() ? self::NOTICE_ID . '-' . get_current_blog_id() : self::NOTICE_ID;
 	}
 
 	/**
@@ -175,7 +184,7 @@ class Subscriber implements SubscriberInterface {
 			return;
 		}
 
-		$dismiss_url = get_imagify_admin_url( 'dismiss-notice', self::NOTICE_ID );
+		$dismiss_url = get_imagify_admin_url( 'dismiss-notice', $this->get_notice_id() );
 
 		echo '<div class="notice notice-info imagify-backup-folder-rules-notice"><p>';
 		echo esc_html__( 'For best results on nginx, add these rules to your server configuration. This is recommended hardening for the Imagify backup folders:', 'imagify' );
@@ -199,7 +208,7 @@ class Subscriber implements SubscriberInterface {
 			return false;
 		}
 
-		if ( Notices::notice_is_dismissed( self::NOTICE_ID ) ) {
+		if ( Notices::notice_is_dismissed( $this->get_notice_id() ) ) {
 			return false;
 		}
 
@@ -241,6 +250,12 @@ class Subscriber implements SubscriberInterface {
 
 			// A ^~ prefix location wins over the regex locations of the server configuration, whatever their order.
 			$lines[] = 'location ^~ ' . $url_path . substr( $root, strlen( $site_root ) ) . ' { deny all; }';
+		}
+
+		if ( $lines && is_multisite() ) {
+			$main_uploads = trailingslashit( '/' . trim( (string) wp_parse_url( (string) $filesystem->get_main_upload_baseurl(), PHP_URL_PATH ), '/' ) );
+			$lines[]      = '# All sites of the network (place it before any other regex location):';
+			$lines[]      = 'location ~* ^' . $main_uploads . 'sites/[0-9]+/backup/ { deny all; }';
 		}
 
 		return implode( "\n", array_unique( $lines ) );

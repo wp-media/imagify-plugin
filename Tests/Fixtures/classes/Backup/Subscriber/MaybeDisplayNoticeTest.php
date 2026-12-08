@@ -1,6 +1,7 @@
 <?php
 
 $defaults = [
+	'site'          => 'any',
 	'nginx'         => true,
 	'role'          => 'administrator',
 	'dismissed'     => false,
@@ -12,7 +13,7 @@ return [
 	'test_data' => [
 		// On nginx, the notice gives prefix rules that regex locations cannot override.
 		'shouldGivePrefixRulesOnNginx' => [
-			'config'   => $defaults,
+			'config'   => array_merge( $defaults, [ 'site' => 'single' ] ),
 			'expected' => [
 				'empty'        => false,
 				'contains'     => [
@@ -38,7 +39,7 @@ return [
 
 		// A dismissed notice stays hidden.
 		'shouldNotDisplayOnceDismissed' => [
-			'config'   => array_merge( $defaults, [ 'dismissed' => true ] ),
+			'config'   => array_merge( $defaults, [ 'dismissed' => 'site' ] ),
 			'expected' => [ 'empty' => true ],
 		],
 
@@ -76,6 +77,45 @@ return [
 					'location ^~ {uploads_path}backup/ { deny all; }',
 				],
 				'not_contains' => [ 'imagify-outside' ],
+			],
+		],
+
+		// Dismissing the notice on another site of the network does not hide it here.
+		'shouldStayVisibleWhenAnotherSiteDismissedIt' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'      => 'multisite',
+					'dismissed' => 'other_site',
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [ 'imagify-backup-folder-rules-notice' ],
+				'not_contains' => [],
+			],
+		],
+
+		// On multisite, the notice also gives a rule covering every site of the network.
+		'shouldGiveTheNetworkRuleOnMultisite' => [
+			'config'   => array_merge( $defaults, [ 'site' => 'multisite' ] ),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [
+					'# All sites of the network (place it before any other regex location):',
+					'location ~* ^{main_uploads_path}sites/[0-9]+/backup/ { deny all; }',
+				],
+				'not_contains' => [],
+			],
+		],
+
+		// A single site has no network rule.
+		'shouldNotGiveTheNetworkRuleOnASingleSite' => [
+			'config'   => array_merge( $defaults, [ 'site' => 'single' ] ),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [ 'location ^~ {uploads_path}backup/ { deny all; }' ],
+				'not_contains' => [ '# All sites of the network', 'sites/[0-9]+' ],
 			],
 		],
 	],

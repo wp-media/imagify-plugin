@@ -84,6 +84,12 @@ class MaybeDisplayNoticeTest extends TestCase {
 	public function testShouldDisplayTheNoticeOnlyWhenNeeded( $config, $expected ) {
 		global $is_nginx;
 
+		if ( 'single' === $config['site'] ) {
+			$this->skipUnlessSite( 'single' );
+		} elseif ( 'multisite' === $config['site'] && ! is_multisite() ) {
+			$this->markTestSkipped( 'Runs on a multisite site only.' );
+		}
+
 		$is_nginx = $config['nginx'];
 
 		if ( $config['legacy_folder'] ) {
@@ -104,11 +110,16 @@ class MaybeDisplayNoticeTest extends TestCase {
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $config['role'] ] ) );
 
-		if ( $config['dismissed'] ) {
-			update_user_meta( get_current_user_id(), Notices::DISMISS_META_NAME, [ Subscriber::NOTICE_ID ] );
+		$storage    = new StorageDouble( $this->uploads, imagify_get_filesystem()->get_site_root() . 'imagify-backup/' );
+		$subscriber = new Subscriber( $storage, new Preview( $storage ) );
+
+		if ( 'site' === $config['dismissed'] ) {
+			Notices::dismiss_notice( $subscriber->get_notice_id() );
+		} elseif ( 'other_site' === $config['dismissed'] ) {
+			Notices::dismiss_notice( Subscriber::NOTICE_ID . '-' . self::factory()->blog->create() );
 		}
 
-		$notice = $this->get_notice();
+		$notice = $this->get_notice( $subscriber );
 
 		if ( $expected['empty'] ) {
 			$this->assertSame( '', $notice );
@@ -127,12 +138,11 @@ class MaybeDisplayNoticeTest extends TestCase {
 	/**
 	 * Prints the notice.
 	 *
+	 * @param Subscriber $subscriber The subscriber.
+	 *
 	 * @return string
 	 */
-	private function get_notice(): string {
-		$storage    = new StorageDouble( $this->uploads, imagify_get_filesystem()->get_site_root() . 'imagify-backup/' );
-		$subscriber = new Subscriber( $storage, new Preview( $storage ) );
-
+	private function get_notice( Subscriber $subscriber ): string {
 		ob_start();
 		$subscriber->maybe_display_notice();
 
@@ -143,7 +153,8 @@ class MaybeDisplayNoticeTest extends TestCase {
 	 * Replaces the placeholders of an expected string.
 	 *
 	 * `{uploads}` is the folder standing for the uploads directory, `{outside}` a folder outside the site root,
-	 * `{uploads_path}` and `{site_root_path}` the URL paths of that folder and of the site root.
+	 * `{uploads_path}` and `{site_root_path}` the URL paths of that folder and of the site root, and
+	 * `{main_uploads_path}` the URL path of the uploads directory of the main site.
 	 *
 	 * @param string $value Value with placeholders.
 	 *
@@ -154,9 +165,11 @@ class MaybeDisplayNoticeTest extends TestCase {
 		$site_root  = trailingslashit( '/' . trim( (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH ), '/' ) );
 		$uploads    = $site_root . $filesystem->make_path_relative( $this->uploads );
 
+		$main = trailingslashit( '/' . trim( (string) wp_parse_url( (string) $filesystem->get_main_upload_baseurl(), PHP_URL_PATH ), '/' ) );
+
 		return str_replace(
-			[ '{uploads_path}', '{site_root_path}', '{uploads}', '{outside}' ],
-			[ $uploads, $site_root, $this->uploads, trailingslashit( get_temp_dir() ) . 'imagify-outside/' ],
+			[ '{uploads_path}', '{site_root_path}', '{main_uploads_path}', '{uploads}', '{outside}' ],
+			[ $uploads, $site_root, $main, $this->uploads, trailingslashit( get_temp_dir() ) . 'imagify-outside/' ],
 			$value
 		);
 	}
