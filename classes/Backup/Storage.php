@@ -523,10 +523,14 @@ class Storage {
 	/**
 	 * Derive the folder name of the site from the secret keys, so that concurrent requests agree on it.
 	 *
+	 * The name is a dedicated SHA-256 HMAC, truncated to 32 hexadecimal characters.
+	 *
 	 * @return string
 	 */
 	private function generate_dir_name(): string {
-		return self::DIR_PREFIX . strtolower( wp_hash( 'imagify_backup_dir|' . get_current_blog_id() . '|' . $this->get_uploads_root(), 'auth' ) );
+		$message = 'imagify_backup_dir|' . get_current_blog_id() . '|' . $this->get_uploads_root();
+
+		return self::DIR_PREFIX . substr( hash_hmac( 'sha256', $message, wp_salt( 'auth' ) ), 0, 32 );
 	}
 
 	/**

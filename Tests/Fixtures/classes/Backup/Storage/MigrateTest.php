@@ -410,11 +410,11 @@ return [
 			'expected' => [
 				'steps' => [
 					[
-						'dir_name'        => '{hash_name}',
+						'dir_name_pattern' => '/^imagify-backup-[0-9a-f]{32}$/',
 						'dedicated_count' => 1,
 					],
 					[
-						'dir_name'           => '{hash_name}',
+						'dir_name_pattern'   => '/^imagify-backup-[0-9a-f]{32}$/',
 						'dir_name_unchanged' => true,
 						'dedicated_count'    => 1,
 					],
@@ -441,7 +441,7 @@ return [
 			),
 			'expected' => [
 				'steps' => [
-					[ 'dir_name' => '{hash_name}' ],
+					[ 'dir_name_pattern' => '/^imagify-backup-[0-9a-f]{32}$/' ],
 					[ 'dir_name_changed' => true ],
 				],
 			],

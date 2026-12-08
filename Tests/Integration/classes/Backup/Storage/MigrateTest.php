@@ -261,7 +261,7 @@ class MigrateTest extends TestCase {
 	 * Replaces the placeholders of a path or a name.
 	 *
 	 * `{base}` is the fixtures folder, `{target}` the dedicated folder named by the storage, `{dedicated}` the
-	 * dedicated folder found on disk, `{dedicated_name}` its name and `{hash_name}` the name derived from the fixtures folder.
+	 * dedicated folder found on disk and `{dedicated_name}` its name.
 	 *
 	 * @param string $value Value with placeholders.
 	 *
@@ -271,13 +271,12 @@ class MigrateTest extends TestCase {
 		$dedicated = $this->dedicated_dirs()[0] ?? '';
 
 		return str_replace(
-			[ '{base}', '{target}', '{dedicated}', '{dedicated_name}', '{hash_name}' ],
+			[ '{base}', '{target}', '{dedicated}', '{dedicated_name}' ],
 			[
 				$this->base,
 				$this->base . get_option( Storage::DIR_OPTION, '' ) . '/',
 				$dedicated,
 				basename( $dedicated ),
-				Storage::DIR_PREFIX . wp_hash( 'imagify_backup_dir|' . get_current_blog_id() . '|' . $this->base, 'auth' ),
 			],
 			$value
 		);
@@ -315,6 +314,10 @@ class MigrateTest extends TestCase {
 
 		if ( isset( $checks['dir_name'] ) ) {
 			$this->assertSame( $this->resolve( $checks['dir_name'] ), $storage->get_dir_name() );
+		}
+
+		if ( isset( $checks['dir_name_pattern'] ) ) {
+			$this->assertMatchesRegularExpression( $checks['dir_name_pattern'], $storage->get_dir_name() );
 		}
 
 		if ( isset( $checks['dir_name_prefix'] ) ) {
