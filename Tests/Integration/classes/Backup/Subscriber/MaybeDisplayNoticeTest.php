@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\Subscriber;
 
 use Imagify\Backup\Preview;
+use Imagify\Backup\Storage;
 use Imagify\Backup\Subscriber;
 use Imagify\Notices\Notices;
 use Imagify\Tests\Integration\classes\Backup\StorageDouble;
@@ -49,7 +50,7 @@ class MaybeDisplayNoticeTest extends TestCase {
 		parent::set_up();
 
 		$this->is_nginx = $is_nginx;
-		$this->uploads  = trailingslashit( get_temp_dir() ) . 'imagify-rules-notice-' . wp_generate_password( 8, false ) . '/';
+		$this->uploads  = trailingslashit( wp_upload_dir()['basedir'] ) . 'imagify-rules-notice-' . wp_generate_password( 8, false ) . '/';
 
 		wp_mkdir_p( $this->uploads );
 		set_current_screen( 'upload' );
@@ -64,6 +65,8 @@ class MaybeDisplayNoticeTest extends TestCase {
 		$is_nginx = $this->is_nginx;
 
 		imagify_get_filesystem()->delete( $this->uploads, true );
+		remove_all_filters( 'imagify_backup_directory' );
+		delete_option( Storage::STATE_OPTION );
 		set_current_screen( 'front' );
 		wp_set_current_user( 0 );
 
@@ -87,6 +90,18 @@ class MaybeDisplayNoticeTest extends TestCase {
 			wp_mkdir_p( $this->uploads . 'backup' );
 		}
 
+		if ( $config['filtered_root'] ) {
+			$filtered = $this->resolve( $config['filtered_root'] );
+
+			add_filter(
+				'imagify_backup_directory',
+				function () use ( $filtered ) {
+					return $filtered;
+				}
+			);
+			update_option( Storage::STATE_OPTION, [ 'state' => 'filtered' ] );
+		}
+
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $config['role'] ] ) );
 
 		if ( $config['dismissed'] ) {
@@ -105,7 +120,7 @@ class MaybeDisplayNoticeTest extends TestCase {
 		}
 
 		foreach ( $expected['not_contains'] as $needle ) {
-			$this->assertStringNotContainsString( $needle, $notice );
+			$this->assertStringNotContainsString( $this->resolve( $needle ), $notice );
 		}
 	}
 
@@ -115,7 +130,7 @@ class MaybeDisplayNoticeTest extends TestCase {
 	 * @return string
 	 */
 	private function get_notice(): string {
-		$storage    = new StorageDouble( $this->uploads, $this->uploads . 'no-custom-folders/' );
+		$storage    = new StorageDouble( $this->uploads, imagify_get_filesystem()->get_site_root() . 'imagify-backup/' );
 		$subscriber = new Subscriber( $storage, new Preview( $storage ) );
 
 		ob_start();
@@ -127,16 +142,22 @@ class MaybeDisplayNoticeTest extends TestCase {
 	/**
 	 * Replaces the placeholders of an expected string.
 	 *
-	 * `{uploads_path}` and `{site_root_path}` are the URL paths of the uploads directory and of the site root.
+	 * `{uploads}` is the folder standing for the uploads directory, `{outside}` a folder outside the site root,
+	 * `{uploads_path}` and `{site_root_path}` the URL paths of that folder and of the site root.
 	 *
 	 * @param string $value Value with placeholders.
 	 *
 	 * @return string
 	 */
 	private function resolve( string $value ): string {
-		$uploads   = trailingslashit( '/' . trim( (string) wp_parse_url( wp_upload_dir()['baseurl'], PHP_URL_PATH ), '/' ) );
-		$site_root = trailingslashit( '/' . trim( (string) wp_parse_url( imagify_get_filesystem()->get_site_root_url(), PHP_URL_PATH ), '/' ) );
+		$filesystem = imagify_get_filesystem();
+		$site_root  = trailingslashit( '/' . trim( (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH ), '/' ) );
+		$uploads    = $site_root . $filesystem->make_path_relative( $this->uploads );
 
-		return str_replace( [ '{uploads_path}', '{site_root_path}' ], [ $uploads, $site_root ], $value );
+		return str_replace(
+			[ '{uploads_path}', '{site_root_path}', '{uploads}', '{outside}' ],
+			[ $uploads, $site_root, $this->uploads, trailingslashit( get_temp_dir() ) . 'imagify-outside/' ],
+			$value
+		);
 	}
 }

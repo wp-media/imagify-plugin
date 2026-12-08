@@ -169,8 +169,13 @@ class Subscriber implements SubscriberInterface {
 			return;
 		}
 
+		$rules = $this->get_server_rules();
+
+		if ( '' === $rules ) {
+			return;
+		}
+
 		$dismiss_url = get_imagify_admin_url( 'dismiss-notice', self::NOTICE_ID );
-		$rules       = $this->get_server_rules();
 
 		echo '<div class="notice notice-info imagify-backup-folder-rules-notice"><p>';
 		echo esc_html__( 'For best results on nginx, add these rules to your server configuration. This is recommended hardening for the Imagify backup folders:', 'imagify' );
@@ -217,19 +222,50 @@ class Subscriber implements SubscriberInterface {
 	}
 
 	/**
-	 * Get the nginx rules matching this site's URLs.
+	 * Get the nginx rules matching the backup folders of this site.
 	 *
-	 * @return string
+	 * @return string One rule per line, empty when no folder is reachable from the site root.
 	 */
 	private function get_server_rules(): string {
 		$filesystem = imagify_get_filesystem();
-		$uploads    = (string) wp_parse_url( (string) $filesystem->get_upload_baseurl(), PHP_URL_PATH );
-		$site_root  = (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH );
-		$uploads    = trailingslashit( '/' . trim( $uploads, '/' ) );
-		$site_root  = trailingslashit( '/' . trim( $site_root, '/' ) );
+		$site_root  = wp_normalize_path( $filesystem->get_site_root() );
+		$url_path   = trailingslashit( '/' . trim( (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH ), '/' ) );
+		$lines      = [];
 
-		// A ^~ prefix location wins over the regex locations of the server configuration, whatever their order.
-		return 'location ^~ ' . $uploads . 'backup/ { deny all; }' . "\n"
-			. 'location ^~ ' . $site_root . 'imagify-backup/ { deny all; }';
+		foreach ( $this->get_rule_roots() as $root ) {
+			$root = trailingslashit( wp_normalize_path( $root ) );
+
+			if ( 0 !== strpos( $root, $site_root ) ) {
+				continue;
+			}
+
+			// A ^~ prefix location wins over the regex locations of the server configuration, whatever their order.
+			$lines[] = 'location ^~ ' . $url_path . substr( $root, strlen( $site_root ) ) . ' { deny all; }';
+		}
+
+		return implode( "\n", array_unique( $lines ) );
+	}
+
+	/**
+	 * Get the folders the rules must cover, other than the dedicated one which has a name nobody can guess.
+	 *
+	 * @return string[]
+	 */
+	private function get_rule_roots(): array {
+		$filtered = $this->storage->get_filtered_root();
+		$roots    = [];
+
+		// The legacy folder stays reachable as long as it exists, or when backups still go there.
+		if ( $this->storage->has_legacy_root() || ( '' === $filtered && $this->storage->is_move_disabled() && '' === $this->storage->get_dir_name() ) ) {
+			$roots[] = $this->storage->get_legacy_root();
+		}
+
+		if ( '' !== $filtered ) {
+			$roots[] = $filtered;
+		}
+
+		$roots[] = $this->storage->get_custom_folders_root();
+
+		return array_filter( $roots );
 	}
 }
