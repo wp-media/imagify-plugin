@@ -319,7 +319,7 @@ optimize( [
 - `Subscriber` runs it from `admin_init` (managers only, not during AJAX), `imagify_upgrade`, `imagify_activation`, and an ActionScheduler action `imagify_backup_storage_upgrade` enqueued from `init`.
 - `File::backup()` ensures the rules on the root containing the backup path, and reports backup paths relative to the root behind a `backup/` label.
 - `Preview::serve()` answers `admin-ajax.php?action=imagify_backup_preview&context=<wp|custom-folders>&media_id=<id>&_wpnonce=<nonce>` for logged-in users holding `manual-restore` on the media. The file is resolved server-side and must stay inside a backup root. `get_backup_url()` of `Media\WP` and `Media\CustomFolders` returns this URL, which is bound to the current user's nonce. Size cap filter: `imagify_backup_preview_max_size`.
-- `AbstractProcess::optimize_size()` removes the backup copy made by a run that ends with the `error` status, unless the run resized the files or the backup existed before. Contexts are filtered with `imagify_contexts_owning_backups`.
+- `AbstractProcess::optimize_size()` removes the backup copy made by a run that ends with the `error` status, unless the run resized the files or the backup existed before. A run stopping before the backup step (filter error, missing or read-only file, disabled size) never deletes an existing backup. Contexts are filtered with `imagify_contexts_owning_backups`.
 
 ## 5. API Client — Endpoints & Request/Response
 

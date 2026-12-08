@@ -650,7 +650,7 @@ abstract class AbstractProcess implements ProcessInterface {
 		}
 
 		$is_disabled       = ! empty( $sizes[ $thumb_size ]['disabled'] );
-		$backup_preexisted = false;
+		$backup_preexisted = true;
 		$files_altered     = false;
 
 		/**
@@ -707,6 +707,7 @@ abstract class AbstractProcess implements ProcessInterface {
 				if ( ! $next_gen && $this->can_backup( $size ) ) {
 					$this->prepare_backup_storage();
 
+					// Only a run reaching this point may have made the backup, an earlier stop leaves any existing one alone.
 					$backup_preexisted = $this->filesystem->exists( $media->get_raw_backup_path() );
 				}
 

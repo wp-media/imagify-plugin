@@ -125,5 +125,22 @@ return [
 				'scaled_backup_exists' => null,
 			],
 		],
+
+		// A run stopped before the backup step keeps the backup that existed, even when it equals the file.
+		'shouldKeepTheExistingBackupWhenTheRunStopsEarly' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'preexisting_backup' => true,
+					'filters'            => [ 'imagify_before_optimize_size' => new WP_Error( 'stopped', 'Stopped by a filter.' ) ],
+				]
+			),
+			'expected' => [
+				'status'               => 'error',
+				'resizing_succeeded'   => false,
+				'backup_exists'        => true,
+				'scaled_backup_exists' => null,
+			],
+		],
 	],
 ];
