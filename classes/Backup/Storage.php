@@ -247,12 +247,28 @@ class Storage {
 	}
 
 	/**
-	 * Tell if the stored version is the current one.
+	 * Tell if the stored version is the current one, and the conditions of the last run still hold.
+	 *
+	 * A run recorded as `disabled` or `filtered` is stale once the opt-out or the custom folder is gone.
 	 *
 	 * @return bool
 	 */
 	public function is_current(): bool {
-		return $this->get_state()['version'] >= self::VERSION;
+		$state = $this->get_state();
+
+		if ( $state['version'] < self::VERSION ) {
+			return false;
+		}
+
+		if ( 'disabled' === $state['state'] ) {
+			return $this->is_move_disabled();
+		}
+
+		if ( 'filtered' === $state['state'] ) {
+			return '' !== $this->get_filtered_root();
+		}
+
+		return true;
 	}
 
 	/**

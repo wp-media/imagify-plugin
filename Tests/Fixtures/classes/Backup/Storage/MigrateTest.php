@@ -1,15 +1,16 @@
 <?php
 
 $defaults = [
-	'dirs'       => [],
-	'files'      => [],
-	'obstacles'  => [],
-	'rules'      => [],
-	'dir_option' => null,
-	'lock'       => null,
-	'filters'    => [],
-	'storage'    => [],
-	'steps'      => [ [ 'action' => 'migrate' ] ],
+	'dirs'         => [],
+	'files'        => [],
+	'obstacles'    => [],
+	'rules'        => [],
+	'dir_option'   => null,
+	'state_option' => null,
+	'lock'         => null,
+	'filters'      => [],
+	'storage'      => [],
+	'steps'        => [ [ 'action' => 'migrate' ] ],
 ];
 
 return [
@@ -494,6 +495,33 @@ return [
 						'result'          => 'moved',
 						'dedicated_count' => 1,
 						'missing'         => [ '{base}backup/' ],
+					],
+				],
+			],
+		],
+
+		// Once the opt-out that recorded the run is lifted, the upkeep of the admin moves the legacy folder.
+		'shouldMoveTheLegacyRootOnceTheOptOutIsLifted' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'dirs'         => [ 'backup' ],
+					'state_option' => [
+						'version' => 2,
+						'state'   => 'disabled',
+						'code'    => 'filter',
+						'time'    => 1,
+					],
+					'steps'        => [ [ 'action' => 'upkeep' ] ],
+				]
+			),
+			'expected' => [
+				'steps' => [
+					[
+						'before'     => [ 'is_current' => false ],
+						'state'      => 'moved',
+						'missing'    => [ '{base}backup/' ],
+						'is_current' => true,
 					],
 				],
 			],

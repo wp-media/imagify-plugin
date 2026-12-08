@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\Storage;
 
 use Imagify\Backup\FolderRules;
+use Imagify\Backup\Preview;
 use Imagify\Backup\Storage;
+use Imagify\Backup\Subscriber;
 use Imagify\Tests\Integration\classes\Backup\BackupStateTrait;
 use Imagify\Tests\Integration\classes\Backup\StorageDouble;
 use Imagify\Tests\Integration\TestCase;
@@ -75,6 +77,7 @@ class MigrateTest extends TestCase {
 		$this->filters  = [];
 		$this->failures = [];
 
+		wp_set_current_user( 0 );
 		$this->tear_down_backup_state();
 
 		parent::tear_down();
@@ -120,7 +123,12 @@ class MigrateTest extends TestCase {
 				$storage = $this->make_storage( array_merge( $config['storage'], $step['storage'] ?? [] ) );
 			}
 
-			if ( 'migrate' === $step['action'] ) {
+			if ( 'upkeep' === $step['action'] ) {
+				$result = null;
+
+				wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+				( new Subscriber( $storage, new Preview( $storage ) ) )->maybe_run_upkeep();
+			} elseif ( 'migrate' === $step['action'] ) {
 				$result = $storage->migrate();
 
 				if ( isset( $checks['result'] ) ) {
@@ -157,6 +165,10 @@ class MigrateTest extends TestCase {
 
 		foreach ( $config['rules'] as $dir ) {
 			( new FolderRules() )->write( $this->base . $dir . '/' );
+		}
+
+		if ( null !== $config['state_option'] ) {
+			update_option( Storage::STATE_OPTION, $config['state_option'] );
 		}
 
 		if ( null !== $config['dir_option'] ) {

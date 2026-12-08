@@ -39,6 +39,7 @@ class MaybeRunUpkeepTest extends TestCase {
 	public function tear_down() {
 		$this->reset_subscriber_state();
 		remove_all_filters( 'wp_doing_ajax' );
+		remove_all_filters( 'imagify_backup_folder_move' );
 		wp_set_current_user( 0 );
 
 		parent::tear_down();
@@ -56,8 +57,16 @@ class MaybeRunUpkeepTest extends TestCase {
 		list( $subscriber, $storage ) = $this->make_subscriber();
 
 		if ( $config['version_is_current'] ) {
-			update_option( Storage::STATE_OPTION, [ 'version' => Storage::VERSION ] );
+			update_option(
+				Storage::STATE_OPTION,
+				[
+					'version' => Storage::VERSION,
+					'state'   => $config['state'],
+				]
+			);
 		}
+
+		add_filter( 'imagify_backup_folder_move', $config['folder_move'] ? '__return_true' : '__return_false' );
 
 		foreach ( $config['requests'] as $request ) {
 			wp_set_current_user( $request['role'] ? self::factory()->user->create( [ 'role' => $request['role'] ] ) : 0 );
