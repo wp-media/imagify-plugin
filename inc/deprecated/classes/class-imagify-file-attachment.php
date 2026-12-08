@@ -135,7 +135,7 @@ class Imagify_File_Attachment extends Imagify_Attachment {
 			return false;
 		}
 
-		return site_url( '/' ) . $this->filesystem->make_path_relative( $this->get_raw_backup_path() );
+		return $this->get_backup_preview_url( 'custom-folders' );
 	}
 
 	/**
