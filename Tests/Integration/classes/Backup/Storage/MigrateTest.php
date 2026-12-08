@@ -116,6 +116,10 @@ class MigrateTest extends TestCase {
 
 			$this->arrange_step( $step );
 
+			if ( ! empty( $step['new_storage'] ) ) {
+				$storage = $this->make_storage( array_merge( $config['storage'], $step['storage'] ?? [] ) );
+			}
+
 			if ( 'migrate' === $step['action'] ) {
 				$result = $storage->migrate();
 
@@ -187,6 +191,15 @@ class MigrateTest extends TestCase {
 			rmdir( $this->base . $path );
 		}
 
+		if ( ! empty( $step['forget_dedicated'] ) ) {
+			delete_option( Storage::DIR_OPTION );
+			wp_cache_delete( 'notoptions', 'options' );
+
+			foreach ( $this->dedicated_dirs() as $dir ) {
+				imagify_get_filesystem()->delete( $dir, true );
+			}
+		}
+
 		if ( ! empty( $step['release_lock'] ) ) {
 			delete_transient( Storage::LOCK_TRANSIENT );
 		}
@@ -200,7 +213,7 @@ class MigrateTest extends TestCase {
 	 * @return StorageDouble
 	 */
 	private function make_storage( array $options ): StorageDouble {
-		$uploads = $options['uploads'] ?? $this->base;
+		$uploads = isset( $options['uploads'] ) ? $this->resolve( $options['uploads'] ) : $this->base;
 		$custom  = $this->base . 'custom/';
 
 		if ( ! empty( $options['legacy_root_exists'] ) ) {
@@ -227,7 +240,7 @@ class MigrateTest extends TestCase {
 	 * Replaces the placeholders of a path or a name.
 	 *
 	 * `{base}` is the fixtures folder, `{target}` the dedicated folder named by the storage, `{dedicated}` the
-	 * dedicated folder found on disk and `{dedicated_name}` its name.
+	 * dedicated folder found on disk, `{dedicated_name}` its name and `{hash_name}` the name derived from the fixtures folder.
 	 *
 	 * @param string $value Value with placeholders.
 	 *
@@ -237,8 +250,14 @@ class MigrateTest extends TestCase {
 		$dedicated = $this->dedicated_dirs()[0] ?? '';
 
 		return str_replace(
-			[ '{base}', '{target}', '{dedicated}', '{dedicated_name}' ],
-			[ $this->base, $this->base . get_option( Storage::DIR_OPTION, '' ) . '/', $dedicated, basename( $dedicated ) ],
+			[ '{base}', '{target}', '{dedicated}', '{dedicated_name}', '{hash_name}' ],
+			[
+				$this->base,
+				$this->base . get_option( Storage::DIR_OPTION, '' ) . '/',
+				$dedicated,
+				basename( $dedicated ),
+				Storage::DIR_PREFIX . wp_hash( 'imagify_backup_dir|' . get_current_blog_id() . '|' . $this->base, 'auth' ),
+			],
 			$value
 		);
 	}
@@ -283,6 +302,10 @@ class MigrateTest extends TestCase {
 
 		if ( ! empty( $checks['dir_name_unchanged'] ) ) {
 			$this->assertSame( end( $names ), $storage->get_dir_name() );
+		}
+
+		if ( ! empty( $checks['dir_name_changed'] ) ) {
+			$this->assertNotSame( end( $names ), $storage->get_dir_name() );
 		}
 
 		if ( isset( $checks['root'] ) ) {

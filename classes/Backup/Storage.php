@@ -504,12 +504,12 @@ class Storage {
 	}
 
 	/**
-	 * Generate a folder name that cannot be guessed.
+	 * Derive the folder name of the site from the secret keys, so that concurrent requests agree on it.
 	 *
 	 * @return string
 	 */
 	private function generate_dir_name(): string {
-		return self::DIR_PREFIX . strtolower( wp_generate_password( 24, false ) );
+		return self::DIR_PREFIX . strtolower( wp_hash( 'imagify_backup_dir|' . get_current_blog_id() . '|' . $this->get_uploads_root(), 'auth' ) );
 	}
 
 	/**

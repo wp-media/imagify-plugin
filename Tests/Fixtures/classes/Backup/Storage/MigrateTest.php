@@ -390,5 +390,60 @@ return [
 				],
 			],
 		],
+
+		// Requests racing on a fresh state, which cannot see each other's option, end up with the same folder.
+		'shouldGiveConcurrentFirstWritesTheSameFolder' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'steps' => [
+						[ 'action' => 'prepare_for_write' ],
+						[
+							'action'           => 'prepare_for_write',
+							'new_storage'      => true,
+							'forget_dedicated' => true,
+						],
+					],
+				]
+			),
+			'expected' => [
+				'steps' => [
+					[
+						'dir_name'        => '{hash_name}',
+						'dedicated_count' => 1,
+					],
+					[
+						'dir_name'           => '{hash_name}',
+						'dir_name_unchanged' => true,
+						'dedicated_count'    => 1,
+					],
+				],
+			],
+		],
+
+		// The name depends on the uploads folder.
+		'shouldDeriveTheFolderNameFromTheUploadsRoot' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'dirs'  => [ 'other' ],
+					'steps' => [
+						[ 'action' => 'prepare_for_write' ],
+						[
+							'action'           => 'prepare_for_write',
+							'new_storage'      => true,
+							'storage'          => [ 'uploads' => '{base}other/' ],
+							'forget_dedicated' => true,
+						],
+					],
+				]
+			),
+			'expected' => [
+				'steps' => [
+					[ 'dir_name' => '{hash_name}' ],
+					[ 'dir_name_changed' => true ],
+				],
+			],
+		],
 	],
 ];
