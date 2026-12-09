@@ -156,16 +156,19 @@ function get_imagify_attachment_optimization_text( $process ) {
 		$output .= Imagify_Views::get_instance()->get_template(
 			'button/restore',
 			[
-				'url'  => $url,
-				'atts' => [
-					'class' => $is_media_page ? '' : null,
-				],
+				'url' => $url,
 			]
 		);
 
 		if ( ! $is_library_page ) {
 			$output .= '<input id="imagify-original-src" type="hidden" value="' . esc_url( $media->get_backup_url() ) . '">';
 			$output .= '<input id="imagify-original-size" type="hidden" value="' . $data->get_original_size() . '">';
+
+			if ( $data->is_optimized() ) {
+				// Used by the comparison button of the Edit Media screen, which is rebuilt when this HTML is replaced by AJAX.
+				$output .= '<input id="imagify-optimized-size" type="hidden" value="' . esc_attr( $data->get_optimized_size() ) . '">';
+			}
+
 			$output .= '<input id="imagify-full-src" type="hidden" value="' . esc_url( $media->get_fullsize_url() ) . '">';
 
 			if ( $media->is_image() ) {
@@ -203,7 +206,6 @@ function get_imagify_attachment_error_text( $process ) {
 		return '';
 	}
 
-	$class = 'button';
 	$media = $process->get_media();
 	$url   = get_imagify_admin_url(
 		'optimize',
@@ -213,18 +215,11 @@ function get_imagify_attachment_error_text( $process ) {
 		]
 	);
 
-	if ( ! Imagify_Views::get_instance()->is_media_page() ) {
-		$class .= ' button-imagify-optimize';
-	}
-
 	return Imagify_Views::get_instance()->get_template(
 		'button/retry-optimize',
 		[
 			'url'   => $url,
 			'error' => $data['sizes']['full']['error'],
-			'atts'  => [
-				'class' => $class,
-			],
 		]
 	);
 }
@@ -273,12 +268,6 @@ function get_imagify_attachment_reoptimize_link( $process ) {
 		'attachment_id' => $media->get_id(),
 		'context'       => $media->get_context(),
 	];
-
-	if ( Imagify_Views::get_instance()->is_media_page() ) {
-		$data['atts'] = [
-			'class' => '',
-		];
-	}
 
 	if ( $media_level < 1 ) {
 		$url_args['optimization_level'] = 2;
@@ -476,8 +465,7 @@ function get_imagify_attachment_delete_nextgen_versions_link( $process ) {
 		return '';
 	}
 
-	$class = '';
-	$url   = get_imagify_admin_url(
+	$url = get_imagify_admin_url(
 		'delete-nextgen-versions',
 		[
 			'attachment_id' => $media_id,
@@ -485,17 +473,10 @@ function get_imagify_attachment_delete_nextgen_versions_link( $process ) {
 		]
 	);
 
-	if ( ! Imagify_Views::get_instance()->is_media_page() ) {
-		$class .= 'button-imagify-delete-webp';
-	}
-
 	return Imagify_Views::get_instance()->get_template(
 		'button/delete-webp',
 		[
-			'url'  => $url,
-			'atts' => [
-				'class' => $class,
-			],
+			'url' => $url,
 		]
 	);
 }
