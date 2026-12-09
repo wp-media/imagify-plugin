@@ -161,4 +161,17 @@ abstract class TestCase extends BaseTestCase {
 			$this->markTestSkipped( "Runs on a {$site} site only." );
 		}
 	}
+
+	/**
+	 * Whether wp_kses() runs on the HTML API implementation (WordPress 7.2+, on by default).
+	 *
+	 * Mirrors the check in wp_kses(): the new implementation serializes spec-compliant
+	 * HTML, so some outputs differ from the legacy parser while staying equally safe.
+	 *
+	 * @return bool
+	 */
+	protected function kses_uses_html_api(): bool {
+		return function_exists( 'wp_sanitize_html_kses' )
+			&& ! apply_filters( 'wp_kses_force_legacy_parser', true );
+	}
 }

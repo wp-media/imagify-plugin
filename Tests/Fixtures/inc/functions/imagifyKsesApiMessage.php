@@ -14,6 +14,8 @@ return [
 				'message' => 'Failed<script>alert(1)</script>',
 			],
 			'expected' => 'Failedalert(1)',
+			// WordPress 7.2+ KSES (HTML API) drops the script contents along with the tag.
+			'expected_html_api' => 'Failed',
 		],
 
 		'shouldRemoveJavascriptLinksAndHandlers'  => [
