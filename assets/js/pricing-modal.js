@@ -565,8 +565,8 @@
 
 		// Reset first view after fadeout ~= 300 ms.
 		setTimeout(function () {
-			$('.imagify-modal-views').hide();
-			$('#imagify-plans-selection-view').show();
+			$('.imagify-modal-views').hide().attr('aria-hidden', 'true');
+			$('#imagify-plans-selection-view').show().attr('aria-hidden', 'false');
 		}, 300);
 
 		//delay scrolltop top to avoid flickering

@@ -71,6 +71,18 @@ test.describe( 'Upgrade modal — focus handling (#1062)', () => {
 		await expect( page.locator( '#imagify-payment-process-view' ) ).toBeVisible();
 	}
 
+	test( 'toggling monthly/yearly does not focus an element inside an aria-hidden view', async ( { page } ) => {
+		await page.locator( TRIGGER ).click();
+		await expect( page.locator( MODAL ) ).toBeVisible();
+
+		const toggle = page.locator( '#imagify-toggle-plan' );
+		await toggle.focus();
+		await page.keyboard.press( 'Space' );
+
+		await expect( toggle ).toBeFocused();
+		await expect( page.locator( '#imagify-plans-selection-view' ) ).toHaveAttribute( 'aria-hidden', 'false' );
+	} );
+
 	test( 'choosing a plan moves the focus into the payment view', async ( { page } ) => {
 		await openModalAndChoosePlan( page );
 
