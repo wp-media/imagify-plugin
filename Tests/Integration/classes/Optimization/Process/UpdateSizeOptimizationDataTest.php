@@ -42,7 +42,7 @@ class UpdateSizeOptimizationDataTest extends TestCase {
 		$img  = imagecreatetruecolor( 20, 20 );
 
 		imagejpeg( $img, $file );
-		imagedestroy( $img );
+		unset( $img ); // imagedestroy() is deprecated since PHP 8.5 and has no effect since PHP 8.0.
 
 		$this->attachment_id = self::factory()->attachment->create_upload_object( $file );
 	}
