@@ -252,10 +252,12 @@ class Subscriber implements SubscriberInterface {
 			$lines[] = 'location ^~ ' . $url_path . substr( $root, strlen( $site_root ) ) . ' { deny all; }';
 		}
 
-		if ( $lines && is_multisite() ) {
-			$main_uploads = trailingslashit( '/' . trim( (string) wp_parse_url( (string) $filesystem->get_main_upload_baseurl(), PHP_URL_PATH ), '/' ) );
-			$lines[]      = '# All sites of the network (place it before any other regex location):';
-			$lines[]      = 'location ~* ^' . $main_uploads . 'sites/[0-9]+/backup/ { deny all; }';
+		// Built from the network's uploads folder on disk: on a subdirectory network, the upload URLs of a site carry its path, the served files do not.
+		$main_uploads = trailingslashit( wp_normalize_path( (string) $filesystem->get_main_upload_basedir() ) );
+
+		if ( $lines && is_multisite() && 0 === strpos( $main_uploads, $site_root ) ) {
+			$lines[] = '# All sites of the network (place it before any other regex location):';
+			$lines[] = 'location ~* ^' . $url_path . substr( $main_uploads, strlen( $site_root ) ) . 'sites/[0-9]+/backup/ { deny all; }';
 		}
 
 		return implode( "\n", array_unique( $lines ) );

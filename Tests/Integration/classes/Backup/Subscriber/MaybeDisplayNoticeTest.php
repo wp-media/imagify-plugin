@@ -42,6 +42,13 @@ class MaybeDisplayNoticeTest extends TestCase {
 	private $uploads;
 
 	/**
+	 * Filter giving the upload URL of a site its path, when a scenario needs it.
+	 *
+	 * @var callable|null
+	 */
+	private $upload_dir_filter;
+
+	/**
 	 * Prepares an admin user and the Media Library screen.
 	 */
 	public function set_up() {
@@ -64,8 +71,18 @@ class MaybeDisplayNoticeTest extends TestCase {
 
 		$is_nginx = $this->is_nginx;
 
+		if ( is_multisite() && ms_is_switched() ) {
+			restore_current_blog();
+		}
+
 		imagify_get_filesystem()->delete( $this->uploads, true );
 		remove_all_filters( 'imagify_backup_directory' );
+
+		if ( $this->upload_dir_filter ) {
+			remove_filter( 'upload_dir', $this->upload_dir_filter );
+			$this->upload_dir_filter = null;
+		}
+
 		delete_option( Storage::STATE_OPTION );
 		set_current_screen( 'front' );
 		wp_set_current_user( 0 );
@@ -91,6 +108,22 @@ class MaybeDisplayNoticeTest extends TestCase {
 		}
 
 		$is_nginx = $config['nginx'];
+
+		if ( $config['blog_path'] ) {
+			$blog_path = $config['blog_path'];
+
+			switch_to_blog( self::factory()->blog->create( [ 'path' => $blog_path ] ) );
+
+			// In a request to a site of a subdirectory network, WP_CONTENT_URL carries the site path: the tests bootstrap defines it from the main site.
+			$this->upload_dir_filter = static function ( $uploads ) use ( $blog_path ) {
+				$path               = (string) wp_parse_url( $uploads['baseurl'], PHP_URL_PATH );
+				$uploads['baseurl'] = str_replace( $path, untrailingslashit( $blog_path ) . $path, $uploads['baseurl'] );
+
+				return $uploads;
+			};
+
+			add_filter( 'upload_dir', $this->upload_dir_filter );
+		}
 
 		if ( $config['legacy_folder'] ) {
 			wp_mkdir_p( $this->uploads . 'backup' );
@@ -154,7 +187,8 @@ class MaybeDisplayNoticeTest extends TestCase {
 	 *
 	 * `{uploads}` is the folder standing for the uploads directory, `{outside}` a folder outside the site root,
 	 * `{uploads_path}` and `{site_root_path}` the URL paths of that folder and of the site root, and
-	 * `{main_uploads_path}` the URL path of the uploads directory of the main site.
+	 * `{network_uploads_path}` the path the files of the main site's uploads directory are served at, worked out
+	 * from WordPress itself: the network path followed by the location of that directory under ABSPATH.
 	 *
 	 * @param string $value Value with placeholders.
 	 *
@@ -165,11 +199,19 @@ class MaybeDisplayNoticeTest extends TestCase {
 		$site_root  = trailingslashit( '/' . trim( (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH ), '/' ) );
 		$uploads    = $site_root . $filesystem->make_path_relative( $this->uploads );
 
-		$main = trailingslashit( '/' . trim( (string) wp_parse_url( (string) $filesystem->get_main_upload_baseurl(), PHP_URL_PATH ), '/' ) );
+		$network = '';
+
+		if ( is_multisite() ) {
+			switch_to_blog( get_main_site_id() );
+			$main_basedir = trailingslashit( wp_normalize_path( wp_upload_dir()['basedir'] ) );
+			restore_current_blog();
+
+			$network = trailingslashit( get_network()->path ) . str_replace( wp_normalize_path( ABSPATH ), '', $main_basedir );
+		}
 
 		return str_replace(
-			[ '{uploads_path}', '{site_root_path}', '{main_uploads_path}', '{uploads}', '{outside}' ],
-			[ $uploads, $site_root, $main, $this->uploads, trailingslashit( get_temp_dir() ) . 'imagify-outside/' ],
+			[ '{uploads_path}', '{site_root_path}', '{network_uploads_path}', '{uploads}', '{outside}' ],
+			[ $uploads, $site_root, $network, $this->uploads, trailingslashit( get_temp_dir() ) . 'imagify-outside/' ],
 			$value
 		);
 	}

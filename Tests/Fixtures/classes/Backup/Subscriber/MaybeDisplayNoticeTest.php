@@ -7,6 +7,7 @@ $defaults = [
 	'dismissed'     => false,
 	'legacy_folder' => true,
 	'filtered_root' => null,
+	'blog_path'     => null,
 ];
 
 return [
@@ -103,9 +104,27 @@ return [
 				'empty'        => false,
 				'contains'     => [
 					'# All sites of the network (place it before any other regex location):',
-					'location ~* ^{main_uploads_path}sites/[0-9]+/backup/ { deny all; }',
+					'location ~* ^{network_uploads_path}sites/[0-9]+/backup/ { deny all; }',
 				],
 				'not_contains' => [],
+			],
+		],
+
+		// On a site of a subdirectory network, the network rule uses the path the files are served at, without the site path.
+		'shouldGiveTheNetworkRuleWithoutTheSitePath' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'      => 'multisite',
+					'blog_path' => '/test1/',
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [
+					'location ~* ^{network_uploads_path}sites/[0-9]+/backup/ { deny all; }',
+				],
+				'not_contains' => [ '^/test1/' ],
 			],
 		],
 
