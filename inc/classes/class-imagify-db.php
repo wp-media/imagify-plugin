@@ -125,6 +125,7 @@ class Imagify_DB {
 
 	/**
 	 * Wrap a value in quotes, unless it's an integer.
+	 * The value must already be escaped with esc_sql().
 	 *
 	 * @since  1.6.13
 	 * @access public
@@ -134,7 +135,7 @@ class Imagify_DB {
 	 * @return int|string
 	 */
 	public static function quote_string( $value ) {
-		return is_numeric( $value ) ? $value : "'" . addcslashes( $value, "'" ) . "'";
+		return is_numeric( $value ) ? $value : "'" . $value . "'";
 	}
 
 	/**
