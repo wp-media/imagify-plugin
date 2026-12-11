@@ -64,8 +64,7 @@ class ServiceProvider extends AbstractServiceProvider {
 			->addArgument( Storage::class );
 
 		$this->getContainer()->addShared( NetworkUpkeep::class )
-			->addArgument( Storage::class )
-			->addArgument( RulesCheck::class );
+			->addArgument( Storage::class );
 
 		$this->getContainer()->addShared( Subscriber::class )
 			->addArgument( Storage::class )

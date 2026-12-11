@@ -14,7 +14,7 @@ return [
 		// The main site enqueues the first batch, once, however many times the trigger fires.
 		'shouldEnqueueOnceOnTheMainSite' => [
 			'config'   => array_merge( $defaults, [ 'calls' => 2 ] ),
-			'expected' => [ 'batches' => [ [ 'offset' => 0 ] ] ],
+			'expected' => [ 'batches' => [ [ 'last_id' => 0, 'unfinished' => 0 ] ] ],
 		],
 
 		// A site of the network cannot enqueue: its actions live in its own tables.
@@ -38,7 +38,7 @@ return [
 				$defaults,
 				[ 'marker' => [ 'version' => Storage::VERSION - 1, 'done' => true, 'time' => 1 ] ]
 			),
-			'expected' => [ 'batches' => [ [ 'offset' => 0 ] ] ],
+			'expected' => [ 'batches' => [ [ 'last_id' => 0, 'unfinished' => 0 ] ] ],
 		],
 
 		// An unfinished pass is enqueued again.
@@ -47,7 +47,7 @@ return [
 				$defaults,
 				[ 'marker' => [ 'version' => Storage::VERSION, 'done' => false, 'time' => 1 ] ]
 			),
-			'expected' => [ 'batches' => [ [ 'offset' => 0 ] ] ],
+			'expected' => [ 'batches' => [ [ 'last_id' => 0, 'unfinished' => 0 ] ] ],
 		],
 
 		// A single site has no network to walk.

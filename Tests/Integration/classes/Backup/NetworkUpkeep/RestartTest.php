@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\NetworkUpkeep;
 
 use Imagify\Backup\NetworkUpkeep;
-use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Storage;
 use Imagify\Tests\Integration\classes\Backup\NetworkUpkeepStateTrait;
 use Imagify\Tests\Integration\classes\Backup\StorageDouble;
@@ -72,7 +71,7 @@ class RestartTest extends TestCase {
 		set_site_transient( NetworkUpkeep::QUEUED_TRANSIENT, 1, HOUR_IN_SECONDS );
 
 		$storage = new StorageDouble( '/nonexistent-a/', '/nonexistent-b/' );
-		$upkeep  = new NetworkUpkeep( $storage, new RulesCheck( $storage ) );
+		$upkeep  = new NetworkUpkeep( $storage );
 
 		if ( $config['on_sub_site'] ) {
 			switch_to_blog( self::factory()->blog->create() );

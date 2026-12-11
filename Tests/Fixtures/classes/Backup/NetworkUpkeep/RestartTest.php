@@ -10,7 +10,7 @@ return [
 			],
 			'expected' => [
 				'done'    => false,
-				'batches' => [ [ 'offset' => 0 ] ],
+				'batches' => [ [ 'last_id' => 0, 'unfinished' => 0 ] ],
 			],
 		],
 

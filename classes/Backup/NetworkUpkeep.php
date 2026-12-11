@@ -41,6 +41,13 @@ class NetworkUpkeep {
 	const BATCH_SIZE = 20;
 
 	/**
+	 * Number of passes after which the sites still not up to date are given up on, until the next version or upgrade.
+	 *
+	 * @var int
+	 */
+	const MAX_ATTEMPTS = 3;
+
+	/**
 	 * Storage service.
 	 *
 	 * @var Storage
@@ -48,21 +55,12 @@ class NetworkUpkeep {
 	private $storage;
 
 	/**
-	 * Rules check service.
-	 *
-	 * @var RulesCheck
-	 */
-	private $rules_check;
-
-	/**
 	 * Constructor.
 	 *
-	 * @param Storage    $storage     Storage service.
-	 * @param RulesCheck $rules_check Rules check service.
+	 * @param Storage $storage Storage service.
 	 */
-	public function __construct( Storage $storage, RulesCheck $rules_check ) {
-		$this->storage     = $storage;
-		$this->rules_check = $rules_check;
+	public function __construct( Storage $storage ) {
+		$this->storage = $storage;
 	}
 
 	/**
@@ -71,9 +69,9 @@ class NetworkUpkeep {
 	 * @return bool
 	 */
 	public function is_done(): bool {
-		$marker = get_site_option( self::OPTION, [] );
+		$marker = $this->get_marker();
 
-		return is_array( $marker ) && ! empty( $marker['done'] ) && isset( $marker['version'] ) && (int) $marker['version'] >= Storage::VERSION;
+		return $marker['done'] && $marker['version'] >= Storage::VERSION;
 	}
 
 	/**
@@ -96,7 +94,14 @@ class NetworkUpkeep {
 			return;
 		}
 
-		as_enqueue_async_action( self::SCHEDULER_HOOK, [ 'offset' => 0 ], 'imagify' );
+		as_enqueue_async_action(
+			self::SCHEDULER_HOOK,
+			[
+				'last_id'    => 0,
+				'unfinished' => 0,
+			],
+			'imagify'
+		);
 	}
 
 	/**
@@ -115,18 +120,22 @@ class NetworkUpkeep {
 	}
 
 	/**
-	 * Process a batch of sites, then enqueue the next batch or record the pass as done.
+	 * Process a batch of sites, then enqueue the next batch or conclude the pass.
 	 *
-	 * @param int|string $offset Number of sites already processed.
+	 * Sites are walked by ID, so a site deleted between two batches does not shift the following ones.
+	 *
+	 * @param int|string $last_id    ID of the last site processed by the previous batch.
+	 * @param int|string $unfinished Number of sites of this pass still not up to date after their run.
 	 *
 	 * @return void
 	 */
-	public function run_batch( $offset = 0 ): void {
+	public function run_batch( $last_id = 0, $unfinished = 0 ): void {
 		if ( ! $this->can_run() ) {
 			return;
 		}
 
-		$offset = max( 0, (int) $offset );
+		$last_id    = max( 0, (int) $last_id );
+		$unfinished = max( 0, (int) $unfinished );
 
 		/**
 		 * Filter the number of sites the folder upkeep processes in one action.
@@ -135,28 +144,31 @@ class NetworkUpkeep {
 		 */
 		$size = max( 1, wpm_apply_filters_typed( 'integer', 'imagify_backup_network_batch_size', self::BATCH_SIZE ) );
 
-		$site_ids = get_sites(
-			[
-				'fields'  => 'ids',
-				'number'  => $size,
-				'offset'  => $offset,
-				'orderby' => 'id',
-				'order'   => 'ASC',
-			]
-		);
+		$site_ids = $this->get_sites_after( $last_id, $size );
 
 		foreach ( $site_ids as $site_id ) {
-			$this->process_site( (int) $site_id );
+			if ( ! $this->process_site( $site_id ) ) {
+				++$unfinished;
+			}
+
+			$last_id = $site_id;
 		}
 
 		if ( count( $site_ids ) < $size ) {
-			$this->store_marker( true );
+			$this->conclude( $unfinished );
 
 			return;
 		}
 
 		if ( $this->can_enqueue() ) {
-			as_enqueue_async_action( self::SCHEDULER_HOOK, [ 'offset' => $offset + $size ], 'imagify' );
+			as_enqueue_async_action(
+				self::SCHEDULER_HOOK,
+				[
+					'last_id'    => $last_id,
+					'unfinished' => $unfinished,
+				],
+				'imagify'
+			);
 		}
 	}
 
@@ -184,23 +196,121 @@ class NetworkUpkeep {
 	 * @return bool
 	 */
 	private function can_enqueue(): bool {
-		return did_action( 'action_scheduler_init' ) && function_exists( 'as_enqueue_async_action' ) && function_exists( 'as_has_scheduled_action' );
+		return did_action( 'action_scheduler_init' ) && function_exists( 'as_enqueue_async_action' ) && function_exists( 'as_schedule_single_action' ) && function_exists( 'as_has_scheduled_action' );
+	}
+
+	/**
+	 * Get the IDs of the sites following a given one.
+	 *
+	 * @param int $last_id Only sites with a greater ID are returned.
+	 * @param int $number  Maximum number of sites.
+	 *
+	 * @return int[]
+	 */
+	private function get_sites_after( int $last_id, int $number ): array {
+		global $wpdb;
+
+		$restrict = static function ( $clauses ) use ( $wpdb, $last_id ) {
+			$condition        = $wpdb->prepare( "{$wpdb->blogs}.blog_id > %d", $last_id );
+			$clauses['where'] = '' === trim( (string) $clauses['where'] ) ? $condition : $clauses['where'] . ' AND ' . $condition;
+
+			return $clauses;
+		};
+
+		add_filter( 'sites_clauses', $restrict );
+
+		try {
+			$site_ids = get_sites(
+				[
+					'fields'  => 'ids',
+					'number'  => $number,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				]
+			);
+		} finally {
+			remove_filter( 'sites_clauses', $restrict );
+		}
+
+		return array_map( 'intval', $site_ids );
+	}
+
+	/**
+	 * Record the outcome of the pass, and schedule another one when sites are still not up to date.
+	 *
+	 * A site can stay out of date when its run is locked or its rules cannot be written. The pass starts over
+	 * once the lock has expired, a limited number of times so a folder that can never be written does not loop.
+	 *
+	 * @param int $unfinished Number of sites still not up to date.
+	 *
+	 * @return void
+	 */
+	private function conclude( int $unfinished ): void {
+		if ( 0 === $unfinished ) {
+			$this->store_marker( true );
+
+			return;
+		}
+
+		$attempts = $this->get_marker()['attempts'] + 1;
+
+		if ( $attempts >= self::MAX_ATTEMPTS ) {
+			$this->store_marker( true, $attempts, $unfinished );
+
+			return;
+		}
+
+		$this->store_marker( false, $attempts );
+
+		if ( $this->can_enqueue() ) {
+			as_schedule_single_action(
+				time() + Storage::LOCK_TTL + 60,
+				self::SCHEDULER_HOOK,
+				[
+					'last_id'    => 0,
+					'unfinished' => 0,
+				],
+				'imagify'
+			);
+		}
+	}
+
+	/**
+	 * Get the stored marker.
+	 *
+	 * @return array{version:int,done:bool,time:int,attempts:int,failed:int}
+	 */
+	public function get_marker(): array {
+		$marker = get_site_option( self::OPTION, [] );
+		$marker = is_array( $marker ) ? $marker : [];
+
+		return [
+			'version'  => isset( $marker['version'] ) ? (int) $marker['version'] : 0,
+			'done'     => ! empty( $marker['done'] ),
+			'time'     => isset( $marker['time'] ) ? (int) $marker['time'] : 0,
+			'attempts' => isset( $marker['attempts'] ) ? (int) $marker['attempts'] : 0,
+			'failed'   => isset( $marker['failed'] ) ? (int) $marker['failed'] : 0,
+		];
 	}
 
 	/**
 	 * Record the outcome of the pass.
 	 *
-	 * @param bool $done Whether every site was processed.
+	 * @param bool $done     Whether the pass is over.
+	 * @param int  $attempts Number of passes that left sites not up to date.
+	 * @param int  $failed   Number of sites given up on.
 	 *
 	 * @return void
 	 */
-	private function store_marker( bool $done ): void {
+	private function store_marker( bool $done, int $attempts = 0, int $failed = 0 ): void {
 		update_site_option(
 			self::OPTION,
 			[
-				'version' => Storage::VERSION,
-				'done'    => $done,
-				'time'    => time(),
+				'version'  => Storage::VERSION,
+				'done'     => $done,
+				'time'     => time(),
+				'attempts' => $attempts,
+				'failed'   => $failed,
 			]
 		);
 	}
@@ -210,20 +320,21 @@ class NetworkUpkeep {
 	 *
 	 * @param int $site_id Site ID.
 	 *
-	 * @return void
+	 * @return bool Whether the site is up to date afterwards.
 	 */
-	private function process_site( int $site_id ): void {
+	private function process_site( int $site_id ): bool {
 		switch_to_blog( $site_id );
 
 		try {
 			$this->storage->reset();
 
-			if ( $this->is_active_on_site() && ! $this->storage->is_current() ) {
-				$this->storage->migrate();
-
-				// Run in place: the actions of a site nobody requests cannot be relied on, and this action is already in the background.
-				$this->rules_check->run();
+			if ( ! $this->is_active_on_site() || $this->storage->is_current() ) {
+				return true;
 			}
+
+			$this->storage->migrate();
+
+			return $this->storage->is_current();
 		} finally {
 			restore_current_blog();
 			$this->storage->reset();

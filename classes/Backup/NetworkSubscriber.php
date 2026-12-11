@@ -40,7 +40,7 @@ class NetworkSubscriber implements SubscriberInterface {
 			// @action
 			'imagify_activation'          => 'restart',
 			// @action
-			NetworkUpkeep::SCHEDULER_HOOK => 'run_batch',
+			NetworkUpkeep::SCHEDULER_HOOK => [ 'run_batch', 10, 2 ],
 		];
 	}
 
@@ -65,11 +65,12 @@ class NetworkSubscriber implements SubscriberInterface {
 	/**
 	 * Process a batch of sites.
 	 *
-	 * @param int|string $offset Number of sites already processed.
+	 * @param int|string $last_id    ID of the last site processed by the previous batch.
+	 * @param int|string $unfinished Number of sites still not up to date.
 	 *
 	 * @return void
 	 */
-	public function run_batch( $offset = 0 ): void {
-		$this->upkeep->run_batch( $offset );
+	public function run_batch( $last_id = 0, $unfinished = 0 ): void {
+		$this->upkeep->run_batch( $last_id, $unfinished );
 	}
 }

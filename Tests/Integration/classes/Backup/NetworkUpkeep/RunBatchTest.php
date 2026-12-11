@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\NetworkUpkeep;
 
 use Imagify\Backup\FolderRules;
-use Imagify\Backup\RulesCheck;
+use Imagify\Backup\NetworkUpkeep;
 use Imagify\Backup\Storage;
 use Imagify\Tests\Integration\classes\Backup\NetworkUpkeepDouble;
 use Imagify\Tests\Integration\classes\Backup\NetworkUpkeepStateTrait;
@@ -91,9 +91,19 @@ class RunBatchTest extends TestCase {
 			$sites[] = $this->create_site( $site_config );
 		}
 
-		$total  = is_multisite() ? count( get_sites( [ 'fields' => 'ids' ] ) ) : 1;
-		$size   = $config['batch_size'];
-		$offset = 'last' === $config['offset'] ? $total - 1 : $config['offset'];
+		$size = $config['batch_size'];
+
+		if ( null !== $config['marker'] ) {
+			update_site_option( NetworkUpkeep::OPTION, $config['marker'] );
+		}
+
+		$last_id = 0;
+
+		if ( 'site_0' === $config['last_id'] ) {
+			$last_id = $sites[0];
+		} elseif ( 'before_site_0' === $config['last_id'] ) {
+			$last_id = $sites[0] - 1;
+		}
 
 		add_filter(
 			'imagify_backup_network_batch_size',
@@ -103,14 +113,14 @@ class RunBatchTest extends TestCase {
 		);
 
 		$storage                = new Storage( new FolderRules() );
-		$upkeep                 = new NetworkUpkeepDouble( $storage, new RulesCheck( $storage ) );
+		$upkeep                 = new NetworkUpkeepDouble( $storage );
 		$upkeep->network_active = $config['network_active'];
 
 		if ( $config['on_sub_site'] ) {
 			switch_to_blog( $sites[0] );
 		}
 
-		$upkeep->run_batch( $offset );
+		$upkeep->run_batch( $last_id, $config['unfinished'] );
 
 		if ( $config['on_sub_site'] ) {
 			restore_current_blog();
@@ -122,12 +132,32 @@ class RunBatchTest extends TestCase {
 
 		$next = [];
 
-		if ( null !== $expected['next_offset'] ) {
-			$next = [ [ 'offset' => 'size' === $expected['next_offset'] ? $offset + $size : $expected['next_offset'] ] ];
+		if ( null !== $expected['next'] ) {
+			$next_last_id = $expected['next']['last_id'];
+
+			if ( 'lowest' === $next_last_id ) {
+				$next_last_id = min( get_sites( [ 'fields' => 'ids' ] ) );
+			} elseif ( 'site_0' === $next_last_id ) {
+				$next_last_id = $sites[0];
+			}
+
+			$next = [
+				[
+					'last_id'    => (int) $next_last_id,
+					'unfinished' => $expected['next']['unfinished'],
+				],
+			];
 		}
 
 		$this->assertSame( $next, $this->get_pending_batches() );
 		$this->assertSame( $expected['done'], $upkeep->is_done() );
+
+		if ( isset( $expected['marker'] ) ) {
+			$marker = $upkeep->get_marker();
+
+			$this->assertSame( $expected['marker']['attempts'], $marker['attempts'] );
+			$this->assertSame( $expected['marker']['failed'], $marker['failed'] );
+		}
 	}
 
 	/**
@@ -154,6 +184,10 @@ class RunBatchTest extends TestCase {
 
 		if ( $config['current'] ) {
 			update_option( Storage::STATE_OPTION, [ 'version' => Storage::VERSION, 'state' => 'fresh' ] );
+		}
+
+		if ( $config['locked'] ) {
+			set_transient( Storage::LOCK_TRANSIENT, time(), Storage::LOCK_TTL );
 		}
 
 		if ( $config['legacy'] ) {
