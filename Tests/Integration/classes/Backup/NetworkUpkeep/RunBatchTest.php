@@ -121,7 +121,16 @@ class RunBatchTest extends TestCase {
 		}
 
 		// A cached site query would give the second batch the IDs of the first one.
-		get_sites( [ 'fields' => 'ids', 'number' => $size, 'orderby' => 'id', 'order' => 'ASC' ] );
+		if ( is_multisite() ) {
+			get_sites(
+				[
+					'fields'  => 'ids',
+					'number'  => $size,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				]
+			);
+		}
 
 		$upkeep->run_batch( $last_id, $config['unfinished'] );
 
