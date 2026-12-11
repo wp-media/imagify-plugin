@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\RulesCheck;
 
 use Imagify\Backup\RulesCheck;
-use Imagify\Tests\Integration\classes\Backup\StorageDouble;
+use Imagify\Tests\Integration\classes\Backup\RulesCheckStateTrait;
 use Imagify\Tests\Integration\TestCase;
 
 /**
@@ -15,6 +15,7 @@ use Imagify\Tests\Integration\TestCase;
  * @group  Backup
  */
 class IsStaleTest extends TestCase {
+	use RulesCheckStateTrait;
 
 	/**
 	 * No API call is involved.
@@ -27,13 +28,13 @@ class IsStaleTest extends TestCase {
 	 * Cleans up.
 	 */
 	public function tear_down() {
-		delete_option( RulesCheck::OPTION );
+		$this->tear_down_rules_check();
 
 		parent::tear_down();
 	}
 
 	/**
-	 * Tests the age after which a result is checked again.
+	 * Tests the age after which a result is checked again, and the folders it must cover.
 	 *
 	 * @dataProvider configTestData
 	 *
@@ -41,7 +42,7 @@ class IsStaleTest extends TestCase {
 	 * @param array $expected Expected results.
 	 */
 	public function testShouldTellWhenTheResultIsOldEnough( $config, $expected ) {
-		$rules_check = new RulesCheck( new StorageDouble( '/nonexistent-a/', '/nonexistent-b/' ) );
+		list( $rules_check ) = $this->set_up_rules_check( $config['dirs'] );
 
 		if ( null !== $config['age'] ) {
 			update_option(
@@ -50,6 +51,12 @@ class IsStaleTest extends TestCase {
 					'time'    => time() - $config['age'],
 					'served'  => $config['served'],
 					'unknown' => $config['unknown'],
+					'checked' => array_map(
+						function ( $path ) {
+							return $this->rules_base . $path;
+						},
+						$config['checked']
+					),
 				]
 			);
 		}

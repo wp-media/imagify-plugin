@@ -4,6 +4,8 @@ $defaults = [
 	'age'     => null,
 	'served'  => [],
 	'unknown' => false,
+	'dirs'    => [],
+	'checked' => [],
 ];
 
 return [
@@ -37,6 +39,24 @@ return [
 		// A result that found a served folder is complete enough to be kept a week.
 		'shouldKeepAServedResultForAWeek' => [
 			'config'   => array_merge( $defaults, [ 'age' => 3 * DAY_IN_SECONDS, 'unknown' => true, 'served' => [ '/some/folder/' ] ] ),
+			'expected' => [ 'stale' => false ],
+		],
+
+		// A folder created after an empty result was stored has not been checked.
+		'shouldBeStaleWhenAFolderAppearsAfterAnEmptyResult' => [
+			'config'   => array_merge( $defaults, [ 'age' => HOUR_IN_SECONDS, 'dirs' => [ 'backup' ] ] ),
+			'expected' => [ 'stale' => true ],
+		],
+
+		// A folder created after a result that covered others has not been checked either.
+		'shouldBeStaleWhenAFolderAppearsAfterAResultWithFolders' => [
+			'config'   => array_merge( $defaults, [ 'age' => HOUR_IN_SECONDS, 'dirs' => [ 'backup', 'custom' ], 'checked' => [ 'backup/' ], 'served' => [ 'backup/' ] ] ),
+			'expected' => [ 'stale' => true ],
+		],
+
+		// A result covering the existing folders is kept.
+		'shouldBeFreshWhenTheFoldersAreTheSame' => [
+			'config'   => array_merge( $defaults, [ 'age' => HOUR_IN_SECONDS, 'dirs' => [ 'backup', 'custom' ], 'checked' => [ 'backup/', 'custom/' ] ] ),
 			'expected' => [ 'stale' => false ],
 		],
 	],

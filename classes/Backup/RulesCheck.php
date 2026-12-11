@@ -80,7 +80,7 @@ class RulesCheck {
 	/**
 	 * Get the stored result.
 	 *
-	 * @return array{time:int,served:string[],unknown:bool}
+	 * @return array{time:int,served:string[],unknown:bool,checked:string[]}
 	 */
 	public function get_result(): array {
 		$result = get_option( self::OPTION, [] );
@@ -90,6 +90,7 @@ class RulesCheck {
 			'time'    => isset( $result['time'] ) ? (int) $result['time'] : 0,
 			'served'  => isset( $result['served'] ) ? array_values( array_filter( (array) $result['served'], 'is_string' ) ) : [],
 			'unknown' => ! empty( $result['unknown'] ),
+			'checked' => isset( $result['checked'] ) ? array_values( array_filter( (array) $result['checked'], 'is_string' ) ) : [],
 		];
 	}
 
@@ -122,7 +123,7 @@ class RulesCheck {
 	}
 
 	/**
-	 * Tell if there is no result, or if it is older than the maximum age: a day for a result that could not tell anything, a week otherwise.
+	 * Tell if there is no result, if it is older than the maximum age (a day for a result that could not tell anything, a week otherwise), or if a folder to check was not part of it.
 	 *
 	 * @return bool
 	 */
@@ -135,7 +136,12 @@ class RulesCheck {
 
 		$max_age = $result['unknown'] && ! $result['served'] ? self::UNKNOWN_MAX_AGE : self::MAX_AGE;
 
-		return ( time() - $result['time'] ) > $max_age;
+		if ( ( time() - $result['time'] ) > $max_age ) {
+			return true;
+		}
+
+		// A folder created since the last check, like the custom folders root after a first backup, has not been checked.
+		return (bool) array_diff( $this->get_roots(), $result['checked'] );
 	}
 
 	/**
@@ -165,7 +171,7 @@ class RulesCheck {
 
 		// Nothing to check: record it, so the stored result is not stale and the folders are not looked up again at each admin request.
 		if ( ! $this->get_roots() ) {
-			$this->store( [], false );
+			$this->store( [], false, [] );
 
 			return;
 		}
@@ -182,13 +188,15 @@ class RulesCheck {
 	/**
 	 * Check the folders and store the result.
 	 *
-	 * @return array{time:int,served:string[],unknown:bool} The stored result.
+	 * @return array{time:int,served:string[],unknown:bool,checked:string[]} The stored result.
 	 */
 	public function run(): array {
 		$served  = [];
 		$unknown = false;
 
-		foreach ( $this->get_roots() as $root ) {
+		$roots = $this->get_roots();
+
+		foreach ( $roots as $root ) {
 			$this->purge_probes( $root );
 
 			$status = $this->probe( $root );
@@ -200,7 +208,7 @@ class RulesCheck {
 			}
 		}
 
-		return $this->store( $served, $unknown );
+		return $this->store( $served, $unknown, $roots );
 	}
 
 	/**
@@ -208,14 +216,16 @@ class RulesCheck {
 	 *
 	 * @param string[] $served  Folders the server delivers.
 	 * @param bool     $unknown Whether a folder could not be checked.
+	 * @param string[] $checked Folders the result covers.
 	 *
-	 * @return array{time:int,served:string[],unknown:bool}
+	 * @return array{time:int,served:string[],unknown:bool,checked:string[]}
 	 */
-	private function store( array $served, bool $unknown ): array {
+	private function store( array $served, bool $unknown, array $checked ): array {
 		$result = [
 			'time'    => time(),
 			'served'  => $served,
 			'unknown' => $unknown,
+			'checked' => $checked,
 		];
 
 		update_option( self::OPTION, $result, false );

@@ -55,6 +55,7 @@ class MaybeEnqueueTest extends TestCase {
 					'time'    => time() - $config['age'],
 					'served'  => [],
 					'unknown' => false,
+					'checked' => [ $this->rules_base . 'backup/' ],
 				]
 			);
 		}
