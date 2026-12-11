@@ -19,7 +19,9 @@ class ServiceProvider extends AbstractServiceProvider {
 		FolderRules::class,
 		Storage::class,
 		Preview::class,
+		NetworkUpkeep::class,
 		Subscriber::class,
+		NetworkSubscriber::class,
 	];
 
 	/**
@@ -29,6 +31,7 @@ class ServiceProvider extends AbstractServiceProvider {
 	 */
 	public $subscribers = [
 		Subscriber::class,
+		NetworkSubscriber::class,
 	];
 
 	/**
@@ -56,9 +59,15 @@ class ServiceProvider extends AbstractServiceProvider {
 		$this->getContainer()->addShared( Preview::class )
 			->addArgument( Storage::class );
 
+		$this->getContainer()->addShared( NetworkUpkeep::class )
+			->addArgument( Storage::class );
+
 		$this->getContainer()->addShared( Subscriber::class )
 			->addArgument( Storage::class )
 			->addArgument( Preview::class );
+
+		$this->getContainer()->addShared( NetworkSubscriber::class )
+			->addArgument( NetworkUpkeep::class );
 	}
 
 	/**
