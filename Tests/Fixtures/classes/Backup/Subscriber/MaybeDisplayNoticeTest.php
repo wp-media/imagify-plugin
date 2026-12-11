@@ -8,6 +8,7 @@ $defaults = [
 	'legacy_folder' => true,
 	'filtered_root' => null,
 	'blog_path'     => null,
+	'rules_check'   => null,
 ];
 
 return [
@@ -26,10 +27,142 @@ return [
 			],
 		],
 
-		// Other servers get no notice: the folder rules files cover them.
+		// Other servers get no notice while nothing shows they ignore the folder rules files.
 		'shouldNotDisplayOnOtherServers' => [
 			'config'   => array_merge( $defaults, [ 'nginx' => false ] ),
 			'expected' => [ 'empty' => true ],
+		],
+
+		// A server that delivers a folder despite its rules files gets the Apache rule of that folder, and the nginx one for a front server.
+		'shouldGiveTheApacheRuleOfAServedFolder' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'        => 'single',
+					'nginx'       => false,
+					'rules_check' => [
+						'served'  => [ '{uploads}backup/' ],
+						'unknown' => false,
+					],
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [
+					'imagify-backup-folder-rules-notice',
+					'Your server does not apply the rules files Imagify writes in its backup folders.',
+					'&lt;Directory &quot;{uploads}backup/&quot;&gt;',
+					'Require all denied',
+					'location ^~ {uploads_path}backup/ { deny all; }',
+				],
+				'not_contains' => [ 'For best results on nginx', 'imagify-backup/', '/imagify-backup-' ],
+			],
+		],
+
+		// Only the folders the server delivers get a rule.
+		'shouldOnlyGiveTheRulesOfTheServedFolders' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'          => 'single',
+					'nginx'         => false,
+					'filtered_root' => '{uploads}custom-backups/',
+					'rules_check'   => [
+						'served'  => [ '{uploads}custom-backups/' ],
+						'unknown' => false,
+					],
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [
+					'&lt;Directory &quot;{uploads}custom-backups/&quot;&gt;',
+					'location ^~ {uploads_path}custom-backups/ { deny all; }',
+				],
+				'not_contains' => [ '{uploads}backup/', '{uploads_path}backup/', '/imagify-backup-' ],
+			],
+		],
+
+		// A check that could not tell gives no notice on other servers.
+		'shouldNotDisplayWhenTheCheckCouldNotTell' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'nginx'       => false,
+					'rules_check' => [
+						'served'  => [],
+						'unknown' => true,
+					],
+				]
+			),
+			'expected' => [ 'empty' => true ],
+		],
+
+		// A folder reported as delivered that no longer exists needs no rule.
+		'shouldNotDisplayForAServedFolderThatIsGone' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'nginx'         => false,
+					'legacy_folder' => false,
+					'rules_check'   => [
+						'served'  => [ '{uploads}backup/' ],
+						'unknown' => false,
+					],
+				]
+			),
+			'expected' => [ 'empty' => true ],
+		],
+
+		// The notice for a server ignoring the rules files can be dismissed.
+		'shouldNotDisplayTheServedFoldersNoticeOnceDismissed' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'nginx'       => false,
+					'dismissed'   => 'site',
+					'rules_check' => [
+						'served'  => [ '{uploads}backup/' ],
+						'unknown' => false,
+					],
+				]
+			),
+			'expected' => [ 'empty' => true ],
+		],
+
+		// Users who do not manage Imagify get no notice about the served folders either.
+		'shouldNotDisplayTheServedFoldersNoticeForOtherUsers' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'nginx'       => false,
+					'role'        => 'subscriber',
+					'rules_check' => [
+						'served'  => [ '{uploads}backup/' ],
+						'unknown' => false,
+					],
+				]
+			),
+			'expected' => [ 'empty' => true ],
+		],
+
+		// On nginx the notice does not depend on the check.
+		'shouldKeepTheNginxNoticeWhateverTheCheckSays' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'        => 'single',
+					'rules_check' => [
+						'served'  => [],
+						'unknown' => true,
+					],
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [ 'For best results on nginx', 'location ^~ {uploads_path}backup/ { deny all; }' ],
+				'not_contains' => [ 'Your server does not apply', 'Require all denied' ],
+			],
 		],
 
 		// Users who do not manage Imagify get no notice.

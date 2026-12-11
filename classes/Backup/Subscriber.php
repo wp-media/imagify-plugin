@@ -47,14 +47,23 @@ class Subscriber implements SubscriberInterface {
 	private $preview;
 
 	/**
+	 * Rules check service.
+	 *
+	 * @var RulesCheck
+	 */
+	private $rules_check;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param Storage $storage Storage service.
-	 * @param Preview $preview Preview service.
+	 * @param Storage    $storage     Storage service.
+	 * @param Preview    $preview     Preview service.
+	 * @param RulesCheck $rules_check Rules check service.
 	 */
-	public function __construct( Storage $storage, Preview $preview ) {
-		$this->storage = $storage;
-		$this->preview = $preview;
+	public function __construct( Storage $storage, Preview $preview, RulesCheck $rules_check ) {
+		$this->storage     = $storage;
+		$this->preview     = $preview;
+		$this->rules_check = $rules_check;
 	}
 
 	/**
@@ -65,7 +74,10 @@ class Subscriber implements SubscriberInterface {
 	public static function get_subscribed_events(): array {
 		return [
 			// @action
-			'admin_init'                     => [ 'maybe_run_upkeep', 20 ],
+			'admin_init'                     => [
+				[ 'maybe_run_upkeep', 20 ],
+				[ 'maybe_enqueue_rules_check', 30 ],
+			],
 			// @action
 			'init'                           => [ 'maybe_enqueue_upkeep', 20 ],
 			// @action
@@ -74,6 +86,8 @@ class Subscriber implements SubscriberInterface {
 			'imagify_activation'             => 'run_upkeep',
 			// @action
 			self::SCHEDULER_HOOK             => 'run_upkeep',
+			// @action
+			RulesCheck::SCHEDULER_HOOK       => 'run_rules_check',
 			// @action
 			'wp_ajax_imagify_backup_preview' => 'serve_preview',
 			// @action
@@ -134,6 +148,33 @@ class Subscriber implements SubscriberInterface {
 	 */
 	public function run_upkeep(): void {
 		$this->storage->migrate();
+		$this->rules_check->enqueue();
+	}
+
+	/**
+	 * Enqueue the check of the server rules for users managing Imagify, when the stored result is stale.
+	 *
+	 * @return void
+	 */
+	public function maybe_enqueue_rules_check(): void {
+		if ( wp_doing_ajax() || ! is_user_logged_in() || ! $this->rules_check->is_stale() ) {
+			return;
+		}
+
+		if ( ! imagify_get_context( 'wp' )->current_user_can( 'manage' ) ) {
+			return;
+		}
+
+		$this->rules_check->enqueue();
+	}
+
+	/**
+	 * Check that the server applies the rules of the folders with a predictable name.
+	 *
+	 * @return void
+	 */
+	public function run_rules_check(): void {
+		$this->rules_check->run();
 	}
 
 	/**
@@ -178,16 +219,27 @@ class Subscriber implements SubscriberInterface {
 			return;
 		}
 
-		$rules = $this->get_server_rules();
+		global $is_nginx;
 
-		if ( '' === $rules ) {
+		if ( $is_nginx ) {
+			$rules   = $this->get_server_rules();
+			$message = esc_html__( 'For best results on nginx, add these rules to your server configuration. This is recommended hardening for the Imagify backup folders:', 'imagify' );
+		} else {
+			$served  = $this->rules_check->get_served_roots();
+			$rules   = $this->get_apache_rules( $served );
+			$nginx   = $this->get_server_rules( $served );
+			$rules  .= '' !== $nginx ? "\n\n# If nginx runs in front of your server:\n" . $nginx : '';
+			$message = esc_html__( 'Your server does not apply the rules files Imagify writes in its backup folders. Add these rules to your server configuration:', 'imagify' );
+		}
+
+		if ( '' === trim( $rules ) ) {
 			return;
 		}
 
 		$dismiss_url = get_imagify_admin_url( 'dismiss-notice', $this->get_notice_id() );
 
 		echo '<div class="notice notice-info imagify-backup-folder-rules-notice"><p>';
-		echo esc_html__( 'For best results on nginx, add these rules to your server configuration. This is recommended hardening for the Imagify backup folders:', 'imagify' );
+		echo $message; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped when built.
 		echo '</p><pre><code>' . esc_html( $rules ) . '</code></pre>';
 		printf(
 			'<p><a href="%1$s">%2$s</a></p></div>',
@@ -204,7 +256,11 @@ class Subscriber implements SubscriberInterface {
 	public function should_display_notice(): bool {
 		global $is_nginx;
 
-		if ( ! $is_nginx || ! imagify_get_context( 'wp' )->current_user_can( 'manage' ) ) {
+		if ( ! imagify_get_context( 'wp' )->current_user_can( 'manage' ) ) {
+			return false;
+		}
+
+		if ( ! $is_nginx && ! $this->rules_check->get_served_roots() ) {
 			return false;
 		}
 
@@ -233,23 +289,25 @@ class Subscriber implements SubscriberInterface {
 	/**
 	 * Get the nginx rules matching the backup folders of this site.
 	 *
+	 * @param string[]|null $only Folders to cover, null for all the folders with a predictable name.
+	 *
 	 * @return string One rule per line, empty when no folder is reachable from the site root.
 	 */
-	private function get_server_rules(): string {
+	private function get_server_rules( ?array $only = null ): string {
 		$filesystem = imagify_get_filesystem();
 		$site_root  = wp_normalize_path( $filesystem->get_site_root() );
 		$url_path   = trailingslashit( '/' . trim( (string) wp_parse_url( $filesystem->get_site_root_url(), PHP_URL_PATH ), '/' ) );
 		$lines      = [];
 
-		foreach ( $this->get_rule_roots() as $root ) {
-			$root = trailingslashit( wp_normalize_path( $root ) );
+		foreach ( $only ?? $this->storage->get_predictable_roots() as $root ) {
+			$relative = $this->storage->get_site_relative_path( $root );
 
-			if ( 0 !== strpos( $root, $site_root ) ) {
+			if ( '' === $relative ) {
 				continue;
 			}
 
 			// A ^~ prefix location wins over the regex locations of the server configuration, whatever their order.
-			$lines[] = 'location ^~ ' . $url_path . substr( $root, strlen( $site_root ) ) . ' { deny all; }';
+			$lines[] = 'location ^~ ' . $url_path . $relative . ' { deny all; }';
 		}
 
 		// Built from the network's uploads folder on disk: on a subdirectory network, the upload URLs of a site carry its path, the served files do not.
@@ -264,25 +322,19 @@ class Subscriber implements SubscriberInterface {
 	}
 
 	/**
-	 * Get the folders the rules must cover, other than the dedicated one which has a name nobody can guess.
+	 * Get the Apache rules denying access to folders.
 	 *
-	 * @return string[]
+	 * @param string[] $roots Absolute paths of the folders.
+	 *
+	 * @return string
 	 */
-	private function get_rule_roots(): array {
-		$filtered = $this->storage->get_filtered_root();
-		$roots    = [];
+	private function get_apache_rules( array $roots ): string {
+		$blocks = [];
 
-		// The legacy folder stays reachable as long as it exists, or when backups still go there.
-		if ( $this->storage->has_legacy_root() || ( '' === $filtered && $this->storage->is_move_disabled() && '' === $this->storage->get_dir_name() ) ) {
-			$roots[] = $this->storage->get_legacy_root();
+		foreach ( $roots as $root ) {
+			$blocks[] = '<Directory "' . trailingslashit( wp_normalize_path( $root ) ) . "\">\n\tRequire all denied\n</Directory>";
 		}
 
-		if ( '' !== $filtered ) {
-			$roots[] = $filtered;
-		}
-
-		$roots[] = $this->storage->get_custom_folders_root();
-
-		return array_filter( $roots );
+		return implode( "\n", $blocks );
 	}
 }

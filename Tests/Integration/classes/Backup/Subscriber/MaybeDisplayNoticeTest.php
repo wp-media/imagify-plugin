@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\Subscriber;
 
 use Imagify\Backup\Preview;
+use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Storage;
 use Imagify\Backup\Subscriber;
 use Imagify\Notices\Notices;
@@ -11,7 +12,7 @@ use Imagify\Tests\Integration\classes\Backup\StorageDouble;
 use Imagify\Tests\Integration\TestCase;
 
 /**
- * Tests for the nginx rules notice of \Imagify\Backup\Subscriber.
+ * Tests for the server rules notice of \Imagify\Backup\Subscriber.
  *
  * @covers \Imagify\Backup\Subscriber::maybe_display_notice
  * @covers \Imagify\Backup\Subscriber::should_display_notice
@@ -84,6 +85,7 @@ class MaybeDisplayNoticeTest extends TestCase {
 		}
 
 		delete_option( Storage::STATE_OPTION );
+		delete_option( RulesCheck::OPTION );
 		set_current_screen( 'front' );
 		wp_set_current_user( 0 );
 
@@ -91,7 +93,7 @@ class MaybeDisplayNoticeTest extends TestCase {
 	}
 
 	/**
-	 * Tests the notice printed for a server, a user and a state of the backup folders.
+	 * Tests the notice printed for a server, a user, a state of the backup folders and a result of the rules check.
 	 *
 	 * @dataProvider configTestData
 	 *
@@ -132,6 +134,11 @@ class MaybeDisplayNoticeTest extends TestCase {
 		if ( $config['filtered_root'] ) {
 			$filtered = $this->resolve( $config['filtered_root'] );
 
+			// The rules check only looks at folders that exist.
+			if ( $config['rules_check'] ) {
+				wp_mkdir_p( $filtered );
+			}
+
 			add_filter(
 				'imagify_backup_directory',
 				function () use ( $filtered ) {
@@ -141,10 +148,21 @@ class MaybeDisplayNoticeTest extends TestCase {
 			update_option( Storage::STATE_OPTION, [ 'state' => 'filtered' ] );
 		}
 
+		if ( $config['rules_check'] ) {
+			update_option(
+				RulesCheck::OPTION,
+				[
+					'time'    => time(),
+					'served'  => array_map( [ $this, 'resolve' ], $config['rules_check']['served'] ),
+					'unknown' => $config['rules_check']['unknown'],
+				]
+			);
+		}
+
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $config['role'] ] ) );
 
 		$storage    = new StorageDouble( $this->uploads, imagify_get_filesystem()->get_site_root() . 'imagify-backup/' );
-		$subscriber = new Subscriber( $storage, new Preview( $storage ) );
+		$subscriber = new Subscriber( $storage, new Preview( $storage ), new RulesCheck( $storage ) );
 
 		if ( 'site' === $config['dismissed'] ) {
 			Notices::dismiss_notice( $subscriber->get_notice_id() );

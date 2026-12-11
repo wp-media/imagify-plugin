@@ -5,6 +5,7 @@ namespace Imagify\Tests\Integration\classes\Backup\Storage;
 
 use Imagify\Backup\FolderRules;
 use Imagify\Backup\Preview;
+use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Storage;
 use Imagify\Backup\Subscriber;
 use Imagify\Tests\Integration\classes\Backup\BackupStateTrait;
@@ -127,7 +128,7 @@ class MigrateTest extends TestCase {
 				$result = null;
 
 				wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-				( new Subscriber( $storage, new Preview( $storage ) ) )->maybe_run_upkeep();
+				( new Subscriber( $storage, new Preview( $storage ), new RulesCheck( $storage ) ) )->maybe_run_upkeep();
 			} elseif ( 'migrate' === $step['action'] ) {
 				$result = $storage->migrate();
 

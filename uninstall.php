@@ -13,6 +13,7 @@ delete_site_option( 'imagify_folders_db_version' );
 delete_option( 'imagify_data' );
 // The `imagify_backup_dir` option is kept on purpose: it holds the backup folder name, so the folder can still be found after a reinstall.
 delete_option( 'imagify_backup_storage' );
+delete_option( 'imagify_backup_rules_check' );
 delete_site_option( 'imagify_backup_network_storage' );
 delete_option( 'ngg_imagify_data_db_version' );
 delete_option( $wpdb->prefix . 'ngg_imagify_data_db_version' );
@@ -33,6 +34,7 @@ delete_site_transient( 'imagify_user_images_count' );
 delete_transient( 'imagify_activation' );
 delete_transient( 'imagify_backup_storage_lock' );
 delete_transient( 'imagify_backup_storage_queued' );
+delete_transient( 'imagify_backup_rules_check_queued' );
 delete_site_transient( 'imagify_backup_network_queued' );
 delete_transient( 'imagify_large_library' );
 delete_transient( 'imagify_max_image_size' );

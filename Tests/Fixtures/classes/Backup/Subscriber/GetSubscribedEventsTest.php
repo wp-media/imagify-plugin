@@ -1,5 +1,6 @@
 <?php
 
+use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Subscriber;
 
 return [
@@ -32,6 +33,16 @@ return [
 					[
 						'hook'     => Subscriber::SCHEDULER_HOOK,
 						'method'   => 'run_upkeep',
+						'priority' => null,
+					],
+					[
+						'hook'     => 'admin_init',
+						'method'   => 'maybe_enqueue_rules_check',
+						'priority' => 30,
+					],
+					[
+						'hook'     => RulesCheck::SCHEDULER_HOOK,
+						'method'   => 'run_rules_check',
 						'priority' => null,
 					],
 					[

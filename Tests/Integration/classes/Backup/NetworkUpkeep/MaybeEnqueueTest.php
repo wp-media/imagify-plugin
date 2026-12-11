@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\NetworkUpkeep;
 
 use Imagify\Backup\NetworkUpkeep;
+use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Storage;
 use Imagify\Tests\Integration\classes\Backup\NetworkUpkeepStateTrait;
 use Imagify\Tests\Integration\classes\Backup\StorageDouble;
@@ -71,7 +72,8 @@ class MaybeEnqueueTest extends TestCase {
 			update_site_option( NetworkUpkeep::OPTION, $config['marker'] );
 		}
 
-		$upkeep = new NetworkUpkeep( new StorageDouble( '/nonexistent-a/', '/nonexistent-b/' ) );
+		$storage = new StorageDouble( '/nonexistent-a/', '/nonexistent-b/' );
+		$upkeep  = new NetworkUpkeep( $storage, new RulesCheck( $storage ) );
 
 		if ( $config['on_sub_site'] ) {
 			switch_to_blog( self::factory()->blog->create() );

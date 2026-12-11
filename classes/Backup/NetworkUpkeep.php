@@ -48,12 +48,21 @@ class NetworkUpkeep {
 	private $storage;
 
 	/**
+	 * Rules check service.
+	 *
+	 * @var RulesCheck
+	 */
+	private $rules_check;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param Storage $storage Storage service.
+	 * @param Storage    $storage     Storage service.
+	 * @param RulesCheck $rules_check Rules check service.
 	 */
-	public function __construct( Storage $storage ) {
-		$this->storage = $storage;
+	public function __construct( Storage $storage, RulesCheck $rules_check ) {
+		$this->storage     = $storage;
+		$this->rules_check = $rules_check;
 	}
 
 	/**
@@ -211,6 +220,9 @@ class NetworkUpkeep {
 
 			if ( $this->is_active_on_site() && ! $this->storage->is_current() ) {
 				$this->storage->migrate();
+
+				// Run in place: the actions of a site nobody requests cannot be relied on, and this action is already in the background.
+				$this->rules_check->run();
 			}
 		} finally {
 			restore_current_blog();

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup\NetworkUpkeep;
 
 use Imagify\Backup\FolderRules;
-use Imagify\Backup\NetworkUpkeep;
+use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Storage;
 use Imagify\Tests\Integration\classes\Backup\NetworkUpkeepDouble;
 use Imagify\Tests\Integration\classes\Backup\NetworkUpkeepStateTrait;
@@ -102,7 +102,8 @@ class RunBatchTest extends TestCase {
 			}
 		);
 
-		$upkeep                 = new NetworkUpkeepDouble( new Storage( new FolderRules() ) );
+		$storage                = new Storage( new FolderRules() );
+		$upkeep                 = new NetworkUpkeepDouble( $storage, new RulesCheck( $storage ) );
 		$upkeep->network_active = $config['network_active'];
 
 		if ( $config['on_sub_site'] ) {

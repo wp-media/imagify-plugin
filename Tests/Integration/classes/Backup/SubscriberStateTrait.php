@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Tests\Integration\classes\Backup;
 
 use Imagify\Backup\Preview;
+use Imagify\Backup\RulesCheck;
 use Imagify\Backup\Storage;
 use Imagify\Backup\Subscriber;
 
@@ -35,6 +36,6 @@ trait SubscriberStateTrait {
 	private function make_subscriber(): array {
 		$storage = new CountingStorageDouble();
 
-		return [ new Subscriber( $storage, new Preview( $storage ) ), $storage ];
+		return [ new Subscriber( $storage, new Preview( $storage ), new RulesCheck( $storage ) ), $storage ];
 	}
 }

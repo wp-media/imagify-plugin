@@ -300,6 +300,43 @@ class Storage {
 	}
 
 	/**
+	 * Get the folders a server can serve because their name is known, other than the dedicated one which nobody can guess.
+	 *
+	 * @return string[] Folders with a trailing slash, whether they exist or not.
+	 */
+	public function get_predictable_roots(): array {
+		$filtered = $this->get_filtered_root();
+		$roots    = [];
+
+		// The legacy folder stays reachable as long as it exists, or when backups still go there.
+		if ( $this->has_legacy_root() || ( '' === $filtered && $this->is_move_disabled() && '' === $this->get_dir_name() ) ) {
+			$roots[] = $this->get_legacy_root();
+		}
+
+		if ( '' !== $filtered ) {
+			$roots[] = $filtered;
+		}
+
+		$roots[] = $this->get_custom_folders_root();
+
+		return array_values( array_filter( $roots ) );
+	}
+
+	/**
+	 * Get the path of a folder relative to the site root.
+	 *
+	 * @param string $root Absolute path of the folder.
+	 *
+	 * @return string Relative path with a trailing slash, empty when the folder is outside the site root.
+	 */
+	public function get_site_relative_path( string $root ): string {
+		$site_root = wp_normalize_path( imagify_get_filesystem()->get_site_root() );
+		$root      = trailingslashit( wp_normalize_path( $root ) );
+
+		return 0 === strpos( $root, $site_root ) ? substr( $root, strlen( $site_root ) ) : '';
+	}
+
+	/**
 	 * Move the legacy root to the dedicated folder when possible, apply the folder rules to the roots, and record the outcome.
 	 *
 	 * The stored version only advances when every existing root carries the rules and the run was not skipped.
