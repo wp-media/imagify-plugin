@@ -13,7 +13,6 @@ use WP_Error;
  * Tests for \Imagify\Backup\RulesCheck::run(), with the loopback request answered by the test.
  *
  * @covers \Imagify\Backup\RulesCheck::run
- * @covers \Imagify\Backup\RulesCheck::get_roots
  *
  * @group  Backup
  */
@@ -58,6 +57,13 @@ class RunTest extends TestCase {
 		if ( $config['dedicated'] ) {
 			wp_mkdir_p( $this->rules_base . 'imagify-backup-0123abcd/' );
 			update_option( Storage::DIR_OPTION, 'imagify-backup-0123abcd' );
+		}
+
+		foreach ( $config['leftovers'] as $name => $age ) {
+			$file = $this->rules_base . 'backup/' . RulesCheck::PROBE_PREFIX . $name . '.txt';
+
+			file_put_contents( $file, 'left behind' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			touch( $file, time() - $age );
 		}
 
 		if ( $config['ssl_verify'] ) {
@@ -114,9 +120,22 @@ class RunTest extends TestCase {
 		$this->assertSame( $expected['unknown'], $result['unknown'] );
 		$this->assertSame( $expected['stored'], false !== get_option( RulesCheck::OPTION ) );
 
+		$remaining = [];
+
 		foreach ( $config['dirs'] as $dir ) {
-			$this->assertSame( [], glob( $this->rules_base . $dir . '/' . RulesCheck::PROBE_PREFIX . '*' ) );
+			foreach ( glob( $this->rules_base . $dir . '/' . RulesCheck::PROBE_PREFIX . '*' ) as $file ) {
+				$remaining[] = basename( $file );
+			}
 		}
+
+		$leftovers = array_map(
+			static function ( $name ) {
+				return RulesCheck::PROBE_PREFIX . $name . '.txt';
+			},
+			$expected['leftovers']
+		);
+
+		$this->assertSame( $leftovers, $remaining );
 	}
 
 	/**

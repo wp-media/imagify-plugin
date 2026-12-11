@@ -11,7 +11,6 @@ use Imagify\Tests\Integration\TestCase;
  * Tests for \Imagify\Backup\RulesCheck::maybe_enqueue().
  *
  * @covers \Imagify\Backup\RulesCheck::maybe_enqueue
- * @covers \Imagify\Backup\RulesCheck::is_stale
  *
  * @group  Backup
  */

@@ -41,6 +41,20 @@ class RulesCheck {
 	const MAX_AGE = WEEK_IN_SECONDS;
 
 	/**
+	 * Age after which a result that could not tell anything is checked again, in seconds.
+	 *
+	 * @var int
+	 */
+	const UNKNOWN_MAX_AGE = DAY_IN_SECONDS;
+
+	/**
+	 * Age after which a probe file left by an interrupted check is deleted, in seconds.
+	 *
+	 * @var int
+	 */
+	const PROBE_MAX_AGE = 600;
+
+	/**
 	 * Prefix of the name of the probe files.
 	 *
 	 * @var string
@@ -108,14 +122,20 @@ class RulesCheck {
 	}
 
 	/**
-	 * Tell if there is no result, or if it is older than the maximum age.
+	 * Tell if there is no result, or if it is older than the maximum age: a day for a result that could not tell anything, a week otherwise.
 	 *
 	 * @return bool
 	 */
 	public function is_stale(): bool {
-		$time = $this->get_result()['time'];
+		$result = $this->get_result();
 
-		return 0 === $time || ( time() - $time ) > self::MAX_AGE;
+		if ( 0 === $result['time'] ) {
+			return true;
+		}
+
+		$max_age = $result['unknown'] && ! $result['served'] ? self::UNKNOWN_MAX_AGE : self::MAX_AGE;
+
+		return ( time() - $result['time'] ) > $max_age;
 	}
 
 	/**
@@ -139,7 +159,14 @@ class RulesCheck {
 			return;
 		}
 
-		if ( get_transient( self::QUEUED_TRANSIENT ) || ! $this->get_roots() ) {
+		if ( get_transient( self::QUEUED_TRANSIENT ) ) {
+			return;
+		}
+
+		// Nothing to check: record it, so the stored result is not stale and the folders are not looked up again at each admin request.
+		if ( ! $this->get_roots() ) {
+			$this->store( [], false );
+
 			return;
 		}
 
@@ -155,19 +182,15 @@ class RulesCheck {
 	/**
 	 * Check the folders and store the result.
 	 *
-	 * @return array{time:int,served:string[],unknown:bool} The stored result. Nothing is stored when there is no folder to check.
+	 * @return array{time:int,served:string[],unknown:bool} The stored result.
 	 */
 	public function run(): array {
-		$roots = $this->get_roots();
-
-		if ( ! $roots ) {
-			return $this->get_result();
-		}
-
 		$served  = [];
 		$unknown = false;
 
-		foreach ( $roots as $root ) {
+		foreach ( $this->get_roots() as $root ) {
+			$this->purge_probes( $root );
+
 			$status = $this->probe( $root );
 
 			if ( 'served' === $status ) {
@@ -177,6 +200,18 @@ class RulesCheck {
 			}
 		}
 
+		return $this->store( $served, $unknown );
+	}
+
+	/**
+	 * Store a result.
+	 *
+	 * @param string[] $served  Folders the server delivers.
+	 * @param bool     $unknown Whether a folder could not be checked.
+	 *
+	 * @return array{time:int,served:string[],unknown:bool}
+	 */
+	private function store( array $served, bool $unknown ): array {
 		$result = [
 			'time'    => time(),
 			'served'  => $served,
@@ -189,11 +224,26 @@ class RulesCheck {
 	}
 
 	/**
+	 * Delete the probe files an interrupted check left in a folder.
+	 *
+	 * @param string $root Folder with a trailing slash.
+	 *
+	 * @return void
+	 */
+	private function purge_probes( string $root ): void {
+		foreach ( (array) glob( $root . self::PROBE_PREFIX . '*.txt' ) as $file ) {
+			if ( ( time() - (int) filemtime( $file ) ) > self::PROBE_MAX_AGE ) {
+				imagify_get_filesystem()->delete( $file );
+			}
+		}
+	}
+
+	/**
 	 * Request a file written in a folder, and tell if the server delivers it.
 	 *
 	 * @param string $root Folder with a trailing slash.
 	 *
-	 * @return string 'served' when the file is delivered, 'blocked' for any other response, 'unknown' when the request failed.
+	 * @return string 'served' when the file is delivered, 'blocked' when the server refuses or does not find it, 'unknown' for any other answer.
 	 */
 	private function probe( string $root ): string {
 		$name    = self::PROBE_PREFIX . wp_generate_password( 16, false ) . '.txt';
@@ -220,11 +270,14 @@ class RulesCheck {
 				return 'unknown';
 			}
 
-			if ( 200 === (int) wp_remote_retrieve_response_code( $response ) && wp_remote_retrieve_body( $response ) === $content ) {
-				return 'served';
+			$code = (int) wp_remote_retrieve_response_code( $response );
+
+			if ( 200 === $code ) {
+				return wp_remote_retrieve_body( $response ) === $content ? 'served' : 'blocked';
 			}
 
-			return 'blocked';
+			// Redirects, authentication walls, rate limits and server errors say nothing about the rules.
+			return in_array( $code, [ 403, 404, 410 ], true ) ? 'blocked' : 'unknown';
 		} finally {
 			imagify_get_filesystem()->delete( $path );
 		}

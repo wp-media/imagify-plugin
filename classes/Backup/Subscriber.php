@@ -260,15 +260,15 @@ class Subscriber implements SubscriberInterface {
 			return false;
 		}
 
-		if ( ! $is_nginx && ! $this->rules_check->get_served_roots() ) {
-			return false;
-		}
-
 		if ( Notices::notice_is_dismissed( $this->get_notice_id() ) ) {
 			return false;
 		}
 
 		if ( ! imagify_is_screen( 'imagify-settings' ) && ! imagify_is_screen( 'library' ) && ! imagify_is_screen( 'files-list' ) ) {
+			return false;
+		}
+
+		if ( ! $is_nginx && ! $this->rules_check->get_served_roots() ) {
 			return false;
 		}
 
@@ -332,7 +332,7 @@ class Subscriber implements SubscriberInterface {
 		$blocks = [];
 
 		foreach ( $roots as $root ) {
-			$blocks[] = '<Directory "' . trailingslashit( wp_normalize_path( $root ) ) . "\">\n\tRequire all denied\n</Directory>";
+			$blocks[] = '<Directory "' . trailingslashit( wp_normalize_path( $root ) ) . "\">\n\tRequire all denied\n\t# Apache 2.2: Order allow,deny / Deny from all\n</Directory>";
 		}
 
 		return implode( "\n", $blocks );

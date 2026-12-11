@@ -68,5 +68,6 @@ class EnqueueTest extends TestCase {
 
 		$this->assertSame( $expected['pending'], $this->count_pending_rules_checks() );
 		$this->assertSame( 0, $runs, 'The check never runs while enqueuing.' );
+		$this->assertSame( $expected['stored'], false !== get_option( \Imagify\Backup\RulesCheck::OPTION ) );
 	}
 }

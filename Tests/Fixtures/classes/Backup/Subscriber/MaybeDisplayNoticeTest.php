@@ -53,6 +53,7 @@ return [
 					'Your server does not apply the rules files Imagify writes in its backup folders.',
 					'&lt;Directory &quot;{uploads}backup/&quot;&gt;',
 					'Require all denied',
+					'# Apache 2.2: Order allow,deny / Deny from all',
 					'location ^~ {uploads_path}backup/ { deny all; }',
 				],
 				'not_contains' => [ 'For best results on nginx', 'imagify-backup/', '/imagify-backup-' ],

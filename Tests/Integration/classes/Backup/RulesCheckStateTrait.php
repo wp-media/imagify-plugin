@@ -55,6 +55,8 @@ trait RulesCheckStateTrait {
 		remove_all_filters( 'pre_http_request' );
 		remove_all_filters( 'https_local_ssl_verify' );
 		remove_all_filters( 'imagify_backup_folder_move' );
+		remove_all_filters( 'imagify_backup_directory' );
+		delete_option( Storage::STATE_OPTION );
 		delete_option( Storage::DIR_OPTION );
 		$this->reset_rules_check_state();
 	}
