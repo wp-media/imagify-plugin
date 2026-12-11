@@ -19,6 +19,7 @@ $config_defaults = [
 	'marker'         => null,
 	'network_active' => false,
 	'on_sub_site'    => false,
+	'second_run'     => false,
 ];
 
 $moved = [
@@ -129,6 +130,27 @@ return [
 				'sites' => [ $untouched, $moved ],
 				'next'  => $no_next,
 				'done'  => true,
+			],
+		],
+
+		// Each batch starts after the site the previous one ended on, even when the site query was cached.
+		'shouldMoveOnToTheNextSiteWithTheEnqueuedArguments' => [
+			'config'   => array_merge(
+				$config_defaults,
+				[
+					'sites'      => [ $site_defaults, $site_defaults ],
+					'last_id'    => 'before_site_0',
+					'batch_size' => 1,
+					'second_run' => true,
+				]
+			),
+			'expected' => [
+				'sites' => [ $moved, $moved ],
+				'next'  => [
+					'last_id'    => 'site_1',
+					'unfinished' => 0,
+				],
+				'done'  => false,
 			],
 		],
 

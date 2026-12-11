@@ -210,29 +210,17 @@ class NetworkUpkeep {
 	private function get_sites_after( int $last_id, int $number ): array {
 		global $wpdb;
 
-		$restrict = static function ( $clauses ) use ( $wpdb, $last_id ) {
-			$condition        = $wpdb->prepare( "{$wpdb->blogs}.blog_id > %d", $last_id );
-			$clauses['where'] = '' === trim( (string) $clauses['where'] ) ? $condition : $clauses['where'] . ' AND ' . $condition;
+		// Deliberately uncached keyset paging: a cached site query would return the same batch whatever the ID. Every site is included, whatever its status.
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				"SELECT blog_id FROM {$wpdb->blogs} WHERE site_id = %d AND blog_id > %d ORDER BY blog_id ASC LIMIT %d",
+				get_current_network_id(),
+				$last_id,
+				$number
+			)
+		);
 
-			return $clauses;
-		};
-
-		add_filter( 'sites_clauses', $restrict );
-
-		try {
-			$site_ids = get_sites(
-				[
-					'fields'  => 'ids',
-					'number'  => $number,
-					'orderby' => 'id',
-					'order'   => 'ASC',
-				]
-			);
-		} finally {
-			remove_filter( 'sites_clauses', $restrict );
-		}
-
-		return array_map( 'intval', $site_ids );
+		return array_map( 'intval', (array) $ids );
 	}
 
 	/**

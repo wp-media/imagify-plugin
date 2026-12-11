@@ -120,7 +120,19 @@ class RunBatchTest extends TestCase {
 			switch_to_blog( $sites[0] );
 		}
 
+		// A cached site query would give the second batch the IDs of the first one.
+		get_sites( [ 'fields' => 'ids', 'number' => $size, 'orderby' => 'id', 'order' => 'ASC' ] );
+
 		$upkeep->run_batch( $last_id, $config['unfinished'] );
+
+		if ( $config['second_run'] ) {
+			$batches = $this->get_pending_batches();
+
+			$this->assertCount( 1, $batches );
+			$this->reset_network_upkeep_state();
+
+			$upkeep->run_batch( ...array_values( $batches[0] ) );
+		}
 
 		if ( $config['on_sub_site'] ) {
 			restore_current_blog();
@@ -139,6 +151,8 @@ class RunBatchTest extends TestCase {
 				$next_last_id = min( get_sites( [ 'fields' => 'ids' ] ) );
 			} elseif ( 'site_0' === $next_last_id ) {
 				$next_last_id = $sites[0];
+			} elseif ( 'site_1' === $next_last_id ) {
+				$next_last_id = $sites[1];
 			}
 
 			$next = [
