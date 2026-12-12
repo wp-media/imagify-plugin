@@ -806,18 +806,14 @@ abstract class AbstractProcess implements ProcessInterface {
 	 * @return \sdtClass|WP_Error Optimized image data. A WP_Error object on error.
 	 */
 	protected function compare_next_gen_file_size( $args ) {
-		static $keep_large_next_gen;
-
-		if ( ! isset( $keep_large_next_gen ) ) {
-			/**
-			 * Allow to not store next-gen images that are larger than their non-next-gen version.
-			 *
-			 * @since 1.9.4
-			 *
-			 * @param bool $keep_large_next-gen Set to false if you prefer your visitors over your Pagespeed score. Default value is true.
-			 */
-			$keep_large_next_gen = apply_filters( 'imagify_keep_large_next_gen', true );
-		}
+		/**
+		 * Allow to not store next-gen images that are larger than their non-next-gen version.
+		 *
+		 * @since 1.9.4
+		 *
+		 * @param bool $keep_large_next_gen Set to true to keep next-gen files even when they are larger than their non-next-gen version. Default value is false.
+		 */
+		$keep_large_next_gen = apply_filters( 'imagify_keep_large_next_gen', false );
 
 		if ( $keep_large_next_gen || is_wp_error( $args['response'] ) || ! $args['file']->is_image() ) {
 			return $args['response'];
@@ -1965,7 +1961,7 @@ abstract class AbstractProcess implements ProcessInterface {
 
 			// Size data.
 			$data['success'] = false;
-			$data['error']   = $response->get_error_message();
+			$data['error']   = wp_strip_all_tags( $response->get_error_message() ); // The API response is untrusted.
 
 			// Status.
 			if ( false !== strpos( $data['error'], 'This image is already compressed' ) ) {
@@ -1994,7 +1990,12 @@ abstract class AbstractProcess implements ProcessInterface {
 			$data['success'] = true;
 
 			if ( property_exists( $response, 'message' ) ) {
-				$data['message'] = imagify_translate_api_message( $response->message );
+				// The API response is untrusted: never store markup from it.
+				$message = is_string( $response->message ) ? wp_strip_all_tags( $response->message ) : '';
+
+				if ( '' !== $message ) {
+					$data['message'] = imagify_translate_api_message( $message );
+				}
 			}
 
 			$data['original_size']  = $response->original_size;
@@ -2038,7 +2039,7 @@ abstract class AbstractProcess implements ProcessInterface {
 			 * WP_Error branch above and are not flagged, so they keep being retried.
 			 */
 			$data['success']         = false;
-			$data['error']           = $data['message'];
+			$data['error']           = $data['message'] ?? '';
 			$data['permanent_error'] = true;
 		}
 		// Store.
