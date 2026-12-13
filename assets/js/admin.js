@@ -72,16 +72,14 @@ jQuery.extend( window.imagify, {
 			// Leave the open state first, so the close button `blur` handler below does not pull the focus back into the modal.
 			$modal.removeClass( 'modal-is-open' );
 
-			// Move the focus out of the modal before hiding it: Chrome blocks `aria-hidden` on an element that still contains the focused element.
-			if ( modal.contains( d.activeElement ) ) {
-				if ( openerEl && d.body.contains( openerEl ) ) {
-					openerEl.focus();
-				}
+			// Give the focus back to the opener on every close, whatever the focused element is: after `Esc` or a click outside, the focus is on `<body>`, not inside the modal.
+			if ( openerEl && d.body.contains( openerEl ) ) {
+				openerEl.focus();
+			}
 
-				// No usable opener (modal opened by code, or opener not focusable).
-				if ( modal.contains( d.activeElement ) ) {
-					d.activeElement.blur();
-				}
+			// Chrome blocks `aria-hidden` on an element that still contains the focused element: blur it when the opener could not take the focus (modal opened by code, or opener not focusable).
+			if ( modal.contains( d.activeElement ) ) {
+				d.activeElement.blur();
 			}
 
 			$modal.fadeOut( 400 ).attr( 'aria-hidden', 'true' ).trigger( 'modalClosed.imagify' );

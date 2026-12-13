@@ -113,4 +113,15 @@ test.describe( 'Upgrade modal — focus handling (#1062)', () => {
 		await expect( page.locator( TRIGGER ) ).toBeFocused();
 		expect( await blockedAriaHidden( page ) ).toEqual( [] );
 	} );
+
+	test( 'closing with a click outside gives the focus back to the trigger', async ( { page } ) => {
+		await openModalAndChoosePlan( page );
+
+		// The modal layer covers the whole viewport and the white box is centered: the left edge of the layer is outside the box.
+		await page.locator( MODAL ).click( { position: { x: 5, y: 450 } } );
+
+		await expect( page.locator( MODAL ) ).toBeHidden();
+		await expect( page.locator( TRIGGER ) ).toBeFocused();
+		expect( await blockedAriaHidden( page ) ).toEqual( [] );
+	} );
 } );
