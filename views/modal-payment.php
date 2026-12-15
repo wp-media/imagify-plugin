@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || die( 'Cheatin’ uh?' );
 			 */
 			?>
 
-			<div class="imagify-modal-views imagify-plans-selection-view" id="imagify-plans-selection-view" aria-hidden="true">
+			<div class="imagify-modal-views imagify-plans-selection-view" id="imagify-plans-selection-view" aria-hidden="false">
 				<p class="imagify-modal-title"><?php esc_html_e( 'Choose the Perfect Plan for Your Needs', 'imagify' ); ?></p>
 				<div class="imagify-tabs-contents">
 					<div class="imagify-tab-content imagify-current" id="imagify-pricing-tab-monthly" role="tabpanel">
