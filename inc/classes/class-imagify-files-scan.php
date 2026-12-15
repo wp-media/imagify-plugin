@@ -200,7 +200,14 @@ class Imagify_Files_Scan {
 			}
 
 			$folders[] = $uploads_dir . 'formidable';          // Formidable Forms: /wp-content/uploads/formidable.
-			$folders[] = get_imagify_backup_dir_path( true );  // Imagify Media Library backup: /wp-content/uploads/backup.
+			$folders[] = get_imagify_backup_dir_path( true );  // Imagify Media Library backup: current folder.
+
+			$storage = imagify_get_backup_storage();
+
+			if ( $storage ) {
+				$folders[] = $storage->get_legacy_root();      // Imagify Media Library backup, legacy folder: /wp-content/uploads/backup.
+				$folders[] = $storage->get_root();             // Imagify Media Library backup, dedicated folder.
+			}
 			$folders[] = self::get_wc_logs_path();             // WooCommerce Logs: /wp-content/uploads/wc-logs.
 			$folders[] = $uploads_dir . 'woocommerce_uploads'; // WooCommerce uploads: /wp-content/uploads/woocommerce_uploads.
 		}

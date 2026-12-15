@@ -39,6 +39,20 @@ class Imagify_Filesystem extends WP_Filesystem_Direct {
 	 */
 	private $site_root_urls = [];
 
+	/**
+	 * Cached uploads base directories, keyed by blog ID.
+	 *
+	 * @var array<int,array{path:string,or_error:string|false}>
+	 */
+	private $upload_basedirs = [];
+
+	/**
+	 * Cached uploads base URLs, keyed by blog ID.
+	 *
+	 * @var array<int,string|false>
+	 */
+	private $upload_baseurls = [];
+
 	/** ----------------------------------------------------------------------------------------- */
 	/** INSTANCIATION =========================================================================== */
 	/** ----------------------------------------------------------------------------------------- */
@@ -978,23 +992,19 @@ class Imagify_Filesystem extends WP_Filesystem_Direct {
 	 * @return string|bool        The path. False on failure.
 	 */
 	public function get_upload_basedir( $bypass_error = false ) {
-		static $upload_basedir;
-		static $upload_basedir_or_error;
+		$blog_id = get_current_blog_id();
 
-		if ( isset( $upload_basedir ) ) {
-			return $bypass_error ? $upload_basedir : $upload_basedir_or_error;
+		if ( ! isset( $this->upload_basedirs[ $blog_id ] ) ) {
+			$uploads = wp_upload_dir();
+			$basedir = $this->normalize_dir_path( $uploads['basedir'] );
+
+			$this->upload_basedirs[ $blog_id ] = [
+				'path'     => $basedir,
+				'or_error' => false !== $uploads['error'] ? false : $basedir,
+			];
 		}
 
-		$uploads        = wp_upload_dir();
-		$upload_basedir = $this->normalize_dir_path( $uploads['basedir'] );
-
-		if ( false !== $uploads['error'] ) {
-			$upload_basedir_or_error = false;
-		} else {
-			$upload_basedir_or_error = $upload_basedir;
-		}
-
-		return $bypass_error ? $upload_basedir : $upload_basedir_or_error;
+		return $bypass_error ? $this->upload_basedirs[ $blog_id ]['path'] : $this->upload_basedirs[ $blog_id ]['or_error'];
 	}
 
 	/**
@@ -1007,22 +1017,17 @@ class Imagify_Filesystem extends WP_Filesystem_Direct {
 	 * @return string|bool The URL. False on failure.
 	 */
 	public function get_upload_baseurl() {
-		static $upload_baseurl;
+		$blog_id = get_current_blog_id();
 
-		if ( isset( $upload_baseurl ) ) {
-			return $upload_baseurl;
+		if ( isset( $this->upload_baseurls[ $blog_id ] ) ) {
+			return $this->upload_baseurls[ $blog_id ];
 		}
 
 		$uploads = wp_upload_dir();
 
-		if ( false !== $uploads['error'] ) {
-			$upload_baseurl = false;
-			return $upload_baseurl;
-		}
+		$this->upload_baseurls[ $blog_id ] = false !== $uploads['error'] ? false : trailingslashit( $uploads['baseurl'] );
 
-		$upload_baseurl = trailingslashit( $uploads['baseurl'] );
-
-		return $upload_baseurl;
+		return $this->upload_baseurls[ $blog_id ];
 	}
 
 	/**
