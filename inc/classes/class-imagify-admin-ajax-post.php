@@ -290,7 +290,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			$output = $result->get_error_message();
+			$output = imagify_kses_api_message( $result->get_error_message() );
 
 			wp_send_json_error( [ 'html' => $output ] );
 		}
@@ -323,7 +323,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			$output = $result->get_error_message();
+			$output = imagify_kses_api_message( $result->get_error_message() );
 
 			wp_send_json_error( [ 'html' => $output ] );
 		}
@@ -356,7 +356,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			$output = $result->get_error_message();
+			$output = imagify_kses_api_message( $result->get_error_message() );
 
 			wp_send_json_error( [ 'html' => $output ] );
 		}
@@ -389,7 +389,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			$output = $result->get_error_message();
+			$output = imagify_kses_api_message( $result->get_error_message() );
 
 			wp_send_json_error( [ 'html' => $output ] );
 		}
@@ -422,7 +422,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			$output = $result->get_error_message();
+			$output = imagify_kses_api_message( $result->get_error_message() );
 
 			wp_send_json_error( [ 'html' => $output ] );
 		}
@@ -455,7 +455,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			$output = $result->get_error_message();
+			$output = imagify_kses_api_message( $result->get_error_message() );
 
 			wp_send_json_error( [ 'html' => $output ] );
 		}
@@ -506,7 +506,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			wp_send_json_error( $result->get_error_message() );
+			wp_send_json_error( imagify_kses_api_message( $result->get_error_message() ) );
 		}
 
 		wp_send_json_success();
@@ -538,7 +538,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			wp_send_json_error( $result->get_error_message() );
+			wp_send_json_error( imagify_kses_api_message( $result->get_error_message() ) );
 		}
 
 		wp_send_json_success();
@@ -568,7 +568,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// Return an error message.
-			wp_send_json_error( $result->get_error_message() );
+			wp_send_json_error( imagify_kses_api_message( $result->get_error_message() ) );
 		}
 
 		$process = imagify_get_optimization_process( $media_id, 'custom-folders' );
@@ -598,7 +598,7 @@ class Imagify_Admin_Ajax_Post extends Imagify_Admin_Ajax_Post_Deprecated {
 
 		if ( is_wp_error( $result ) ) {
 			// The media is not valid or has been removed from the database.
-			$message = $result->get_error_message();
+			$message = imagify_kses_api_message( $result->get_error_message() );
 
 			imagify_maybe_redirect( $message );
 

@@ -67,6 +67,7 @@ class OptimizeSizeAlreadyOptimizedTest extends TestCase {
 
 		Functions\when( '__' )->returnArg( 1 );
 		Functions\when( 'esc_html' )->returnArg( 1 );
+		Functions\when( 'wp_strip_all_tags' )->returnArg( 1 );
 		Functions\when( 'do_action' )->justReturn( null );
 
 		// Short-circuit `imagify_before_optimize_size` with a WP_Error: this is the earliest

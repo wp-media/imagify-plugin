@@ -36,6 +36,7 @@ class Test_UpdateSizeOptimizationData extends TestCase {
 		$this->stored = [];
 
 		Functions\when( 'imagify_translate_api_message' )->returnArg();
+		Functions\when( 'wp_strip_all_tags' )->returnArg();
 	}
 
 	/**
