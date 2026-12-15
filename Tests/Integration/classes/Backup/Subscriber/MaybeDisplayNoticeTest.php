@@ -159,7 +159,14 @@ class MaybeDisplayNoticeTest extends TestCase {
 			);
 		}
 
-		wp_set_current_user( self::factory()->user->create( [ 'role' => $config['role'] ] ) );
+		$user_id = self::factory()->user->create( [ 'role' => $config['role'] ] );
+
+		if ( $config['super_admin'] ) {
+			grant_super_admin( $user_id );
+		}
+
+		wp_set_current_user( $user_id );
+		set_current_screen( $config['screen'] );
 
 		$storage    = new StorageDouble( $this->uploads, imagify_get_filesystem()->get_site_root() . 'imagify-backup/' );
 		$subscriber = new Subscriber( $storage, new Preview( $storage ), new RulesCheck( $storage ) );

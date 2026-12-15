@@ -92,6 +92,8 @@ class Subscriber implements SubscriberInterface {
 			'wp_ajax_imagify_backup_preview' => 'serve_preview',
 			// @action
 			'admin_notices'                  => 'maybe_display_notice',
+			// @action
+			'network_admin_notices'          => 'maybe_display_notice',
 			// @filter
 			'imagify_notices'                => 'register_notice',
 		];

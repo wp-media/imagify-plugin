@@ -9,6 +9,8 @@ $defaults = [
 	'filtered_root' => null,
 	'blog_path'     => null,
 	'rules_check'   => null,
+	'screen'        => 'upload',
+	'super_admin'   => false,
 ];
 
 return [
@@ -260,6 +262,56 @@ return [
 				],
 				'not_contains' => [ '^/test1/' ],
 			],
+		],
+
+		// The notice also shows on the Imagify settings page of the network admin.
+		'shouldDisplayOnTheNetworkSettingsPage' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'        => 'multisite',
+					'screen'      => 'toplevel_page_imagify-network',
+					'super_admin' => true,
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [
+					'imagify-backup-folder-rules-notice',
+					'location ~* ^{network_uploads_path}sites/[0-9]+/backup/ { deny all; }',
+				],
+				'not_contains' => [ '/imagify-backup-' ],
+			],
+		],
+
+		// The notice also shows on the custom folders files list of the network admin.
+		'shouldDisplayOnTheNetworkFilesList' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'        => 'multisite',
+					'screen'      => 'imagify_page_imagify-files-network',
+					'super_admin' => true,
+				]
+			),
+			'expected' => [
+				'empty'        => false,
+				'contains'     => [ 'imagify-backup-folder-rules-notice' ],
+				'not_contains' => [],
+			],
+		],
+
+		// Other screens of the network admin get no notice.
+		'shouldNotDisplayOnOtherNetworkScreens' => [
+			'config'   => array_merge(
+				$defaults,
+				[
+					'site'        => 'multisite',
+					'screen'      => 'sites-network',
+					'super_admin' => true,
+				]
+			),
+			'expected' => [ 'empty' => true ],
 		],
 
 		// A single site has no network rule.

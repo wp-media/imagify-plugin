@@ -46,6 +46,16 @@ return [
 						'priority' => null,
 					],
 					[
+						'hook'     => 'admin_notices',
+						'method'   => 'maybe_display_notice',
+						'priority' => null,
+					],
+					[
+						'hook'     => 'network_admin_notices',
+						'method'   => 'maybe_display_notice',
+						'priority' => null,
+					],
+					[
 						'hook'     => 'wp_ajax_imagify_backup_preview',
 						'method'   => 'serve_preview',
 						'priority' => null,
