@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Imagify\Optimization\Process;
 
 use Imagify_Filesystem;
+use Imagify\Backup\Storage;
 use Imagify\Deprecated\Traits\Optimization\Process\AbstractProcessDeprecatedTrait;
 use Imagify\Job\MediaOptimization;
 use Imagify\Optimization\Data\DataInterface;
@@ -430,6 +431,8 @@ abstract class AbstractProcess implements ProcessInterface {
 
 				if ( $next_gen ) {
 					// We have at least one next-gen conversion to do: create a temporary backup.
+					$this->prepare_backup_storage();
+
 					$backuped = $this->get_original_file()->backup( $media->get_raw_backup_path() );
 
 					if ( $backuped ) {
@@ -648,7 +651,9 @@ abstract class AbstractProcess implements ProcessInterface {
 			return $response;
 		}
 
-		$is_disabled = ! empty( $sizes[ $thumb_size ]['disabled'] );
+		$is_disabled       = ! empty( $sizes[ $thumb_size ]['disabled'] );
+		$backup_preexisted = true;
+		$files_altered     = false;
 
 		/**
 		 * Fires before optimizing a file.
@@ -701,8 +706,16 @@ abstract class AbstractProcess implements ProcessInterface {
 					)
 				);
 			} else {
+				if ( ! $next_gen && $this->can_backup( $size ) ) {
+					$this->prepare_backup_storage();
+
+					// Only a run reaching this point may have made the backup, an earlier stop leaves any existing one alone.
+					$backup_preexisted = $this->filesystem->exists( $media->get_raw_backup_path() );
+				}
+
 				// Maybe resize the file.
-				$response = $this->maybe_resize( $thumb_size, $file );
+				$response      = $this->maybe_resize( $thumb_size, $file );
+				$files_altered = is_wp_error( $response ) || ! empty( $response['resized'] );
 
 				$convert = '';
 
@@ -754,6 +767,10 @@ abstract class AbstractProcess implements ProcessInterface {
 
 		$data = $this->update_size_optimization_data( $response, $size, $optimization_level );
 
+		if ( ! $next_gen && 'error' === ( $data['status'] ?? '' ) && $this->can_backup( $size ) ) {
+			$this->maybe_delete_failed_backup( $backup_preexisted, $files_altered );
+		}
+
 		/**
 		 * Fires after optimizing a file.
 		 *
@@ -788,6 +805,97 @@ abstract class AbstractProcess implements ProcessInterface {
 	}
 
 	/**
+	 * Make sure the folder where the backup is going to be written exists.
+	 *
+	 * @return void
+	 */
+	private function prepare_backup_storage(): void {
+		$container = wpm_apply_filters_typed( '?object', 'imagify_container', null );
+
+		if ( $container && method_exists( $container, 'get' ) ) {
+			$container->get( Storage::class )->prepare_for_write();
+		}
+	}
+
+	/**
+	 * Delete the backup made for a full size whose optimization failed, when it is a redundant copy.
+	 *
+	 * Nothing is deleted when the files were altered (resized) by the run, because the backup is then the
+	 * only copy of the original, nor when the backup existed before the run.
+	 *
+	 * @param bool $backup_preexisted Whether the backup existed before the run.
+	 * @param bool $files_altered     Whether the run resized the media files.
+	 *
+	 * @return void
+	 */
+	protected function maybe_delete_failed_backup( bool $backup_preexisted, bool $files_altered ): void {
+		if ( $files_altered || $backup_preexisted ) {
+			return;
+		}
+
+		$media = $this->get_media();
+
+		/**
+		 * Filter the contexts whose backups are owned by Imagify, and can then be removed after a failed optimization.
+		 *
+		 * @param string[] $contexts The contexts.
+		 */
+		$contexts = (array) apply_filters( 'imagify_contexts_owning_backups', [ 'wp', 'custom-folders' ] );
+
+		if ( ! in_array( $media->get_context(), $contexts, true ) ) {
+			return;
+		}
+
+		$backup_path = $media->get_raw_backup_path();
+		$source_path = $media->get_original_path();
+
+		if ( ! $source_path ) {
+			$source_path = $media->get_fullsize_path();
+		}
+
+		if ( ! $backup_path || ! $source_path ) {
+			return;
+		}
+
+		$pairs = [ [ $backup_path, $source_path ] ];
+
+		// The '-scaled' sibling is handled with the same rule.
+		$pairs[] = [
+			preg_replace( '/(\.)([^\.]+)$/', '-scaled.$2', $backup_path ),
+			preg_replace( '/(\.)([^\.]+)$/', '-scaled.$2', $source_path ),
+		];
+
+		foreach ( $pairs as $pair ) {
+			if ( $this->is_identical_copy( $pair[0], $pair[1] ) ) {
+				$this->filesystem->delete( $pair[0] );
+			}
+		}
+	}
+
+	/**
+	 * Tell if a file is a byte-identical copy of another one.
+	 *
+	 * @param string $copy_path   Path to the copy.
+	 * @param string $source_path Path to the source.
+	 *
+	 * @return bool
+	 */
+	private function is_identical_copy( string $copy_path, string $source_path ): bool {
+		if ( ! $this->filesystem->exists( $copy_path ) || ! $this->filesystem->exists( $source_path ) ) {
+			return false;
+		}
+
+		if ( $this->filesystem->size( $copy_path ) !== $this->filesystem->size( $source_path ) ) {
+			return false;
+		}
+
+		$copy_hash   = hash_file( 'sha256', $copy_path );
+		$source_hash = hash_file( 'sha256', $source_path );
+
+		return false !== $copy_hash && $copy_hash === $source_hash;
+	}
+
+	/**
 	 * Compare the file size of a file and its Next-Gen version: if the Next-Gen version is heavier than the non-next-gen file, delete it.
 	 *
 	 * @since 2.2
@@ -806,18 +914,14 @@ abstract class AbstractProcess implements ProcessInterface {
 	 * @return \sdtClass|WP_Error Optimized image data. A WP_Error object on error.
 	 */
 	protected function compare_next_gen_file_size( $args ) {
-		static $keep_large_next_gen;
-
-		if ( ! isset( $keep_large_next_gen ) ) {
-			/**
-			 * Allow to not store next-gen images that are larger than their non-next-gen version.
-			 *
-			 * @since 1.9.4
-			 *
-			 * @param bool $keep_large_next-gen Set to false if you prefer your visitors over your Pagespeed score. Default value is true.
-			 */
-			$keep_large_next_gen = apply_filters( 'imagify_keep_large_next_gen', true );
-		}
+		/**
+		 * Allow to not store next-gen images that are larger than their non-next-gen version.
+		 *
+		 * @since 1.9.4
+		 *
+		 * @param bool $keep_large_next_gen Set to true to keep next-gen files even when they are larger than their non-next-gen version. Default value is false.
+		 */
+		$keep_large_next_gen = apply_filters( 'imagify_keep_large_next_gen', false );
 
 		if ( $keep_large_next_gen || is_wp_error( $args['response'] ) || ! $args['file']->is_image() ) {
 			return $args['response'];
@@ -1965,7 +2069,7 @@ abstract class AbstractProcess implements ProcessInterface {
 
 			// Size data.
 			$data['success'] = false;
-			$data['error']   = $response->get_error_message();
+			$data['error']   = wp_strip_all_tags( $response->get_error_message() ); // The API response is untrusted.
 
 			// Status.
 			if ( false !== strpos( $data['error'], 'This image is already compressed' ) ) {
@@ -1994,7 +2098,12 @@ abstract class AbstractProcess implements ProcessInterface {
 			$data['success'] = true;
 
 			if ( property_exists( $response, 'message' ) ) {
-				$data['message'] = imagify_translate_api_message( $response->message );
+				// The API response is untrusted: never store markup from it.
+				$message = is_string( $response->message ) ? wp_strip_all_tags( $response->message ) : '';
+
+				if ( '' !== $message ) {
+					$data['message'] = imagify_translate_api_message( $message );
+				}
 			}
 
 			$data['original_size']  = $response->original_size;
@@ -2038,7 +2147,7 @@ abstract class AbstractProcess implements ProcessInterface {
 			 * WP_Error branch above and are not flagged, so they keep being retried.
 			 */
 			$data['success']         = false;
-			$data['error']           = $data['message'];
+			$data['error']           = $data['message'] ?? '';
 			$data['permanent_error'] = true;
 		}
 		// Store.

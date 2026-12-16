@@ -50,8 +50,19 @@ function get_imagify_attachment_optimization_text( $process ) {
 		$output .= $output_before . '<span class="data">' . __( 'New Filesize:', 'imagify' ) . '</span> <strong class="big">' . $data->get_optimized_size() . '</strong>' . $output_after;
 	}
 
-	if ( key_exists( 'message', $optimized_data ) && $optimized_data['message'] ) {
-		$output .= $output_before . '<span class="data">' . __( 'Convert:', 'imagify' ) . '</span> <strong class="big">' . $optimized_data['message'] . '</strong>' . $output_after;
+	if ( key_exists( 'message', $optimized_data ) && $optimized_data['message'] && is_string( $optimized_data['message'] ) ) {
+		// The message comes from the API response: escape it, with the same allow-list as views/button/retry-optimize.php.
+		$message = wp_kses(
+			$optimized_data['message'],
+			[
+				'br'     => true,
+				'code'   => true,
+				'em'     => true,
+				'strong' => true,
+			]
+		);
+
+		$output .= $output_before . '<span class="data">' . esc_html__( 'Convert:', 'imagify' ) . '</span> <strong class="big">' . $message . '</strong>' . $output_after;
 	}
 
 	$chart = '';

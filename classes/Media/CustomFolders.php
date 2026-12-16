@@ -3,6 +3,7 @@ namespace Imagify\Media;
 
 use Imagify\Traits\MediaRowTrait;
 use Imagify\Deprecated\Traits\Media\CustomFoldersDeprecatedTrait;
+use Imagify\Backup\Preview;
 use WP_Error;
 
 /**
@@ -197,7 +198,7 @@ class CustomFolders extends AbstractMedia {
 			return false;
 		}
 
-		return site_url( $this->filesystem->make_path_relative( $this->get_raw_backup_path() ) );
+		return wpm_apply_filters_typed( '?object', 'imagify_container', null )->get( Preview::class )->get_url( 'custom-folders', $this->get_id() );
 	}
 
 	/**

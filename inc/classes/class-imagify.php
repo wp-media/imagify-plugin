@@ -385,9 +385,8 @@ class Imagify {
 
 		$args = array_merge(
 			[
-				'headers'   => [],
-				'body'      => $args['post_data'],
-				'sslverify' => apply_filters( 'https_ssl_verify', false ),
+				'headers' => [],
+				'body'    => $args['post_data'],
 			],
 			$args
 		);
@@ -502,8 +501,10 @@ class Imagify {
 			curl_setopt( $ch, CURLOPT_CONNECTTIMEOUT, $args['timeout'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
 			curl_setopt( $ch, CURLOPT_USERAGENT, $user_agent ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
 			@curl_setopt( $ch, CURLOPT_FOLLOWLOCATION, false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.curl_curl_setopt
-			curl_setopt( $ch, CURLOPT_SSL_VERIFYHOST, false ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
-			curl_setopt( $ch, CURLOPT_SSL_VERIFYPEER, false ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+
+			foreach ( $this->get_curl_ssl_options( $url ) as $option => $value ) {
+				curl_setopt( $ch, $option, $value ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+			}
 
 			/**
 			 * Tell which http version to use with cURL during image optimization.
@@ -563,6 +564,74 @@ class Imagify {
 		do_action( 'imagify_curl_http_response', $url, $args, $response, $http_code, $error );
 
 		return $this->handle_response( $response, $http_code, $error );
+	}
+
+	/**
+	 * Get the cURL options that control TLS certificate validation.
+	 *
+	 * Follows what WP_Http::request() does for wp_remote_*() calls, so a site configures both request
+	 * paths the same way:
+	 * - the CA bundle and the on/off switch come from the `sslcertificates` and `sslverify` request
+	 *   arguments, as filtered by `http_request_args`;
+	 * - `https_ssl_verify` then receives the CA bundle path (or false), and can return false to turn
+	 *   verification off or another CA bundle path.
+	 *
+	 * @since 2.3.6
+	 *
+	 * @param string $url The requested URL.
+	 * @return array<int, bool|int|string> cURL options, keyed by CURLOPT_* constant.
+	 */
+	protected function get_curl_ssl_options( $url ) {
+		$default_ca_file = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
+
+		/** This filter is documented in wp-includes/class-wp-http.php */
+		$args = apply_filters(
+			'http_request_args',
+			[
+				'method'              => 'POST',
+				'timeout'             => 45,
+				'redirection'         => 0,
+				'httpversion'         => '1.1',
+				'user-agent'          => 'WordPress/' . get_bloginfo( 'version' ) . '; ' . get_bloginfo( 'url' ),
+				'reject_unsafe_urls'  => false,
+				'blocking'            => true,
+				'headers'             => [],
+				'cookies'             => [],
+				'body'                => null,
+				'compress'            => false,
+				'decompress'          => true,
+				'sslverify'           => true,
+				'sslcertificates'     => $default_ca_file,
+				'stream'              => false,
+				'filename'            => null,
+				'limit_response_size' => null,
+			],
+			$url
+		);
+
+		$args    = is_array( $args ) ? $args : [];
+		$ca_file = ! empty( $args['sslcertificates'] ) && is_string( $args['sslcertificates'] ) ? $args['sslcertificates'] : $default_ca_file;
+		$verify  = isset( $args['sslverify'] ) && ! $args['sslverify'] ? false : $ca_file;
+
+		/** This filter is documented in wp-includes/class-wp-http.php */
+		$verify = apply_filters( 'https_ssl_verify', $verify, $url );
+
+		if ( ! $verify ) {
+			return [
+				CURLOPT_SSL_VERIFYPEER => false,
+				CURLOPT_SSL_VERIFYHOST => 0,
+			];
+		}
+
+		if ( is_string( $verify ) ) {
+			$ca_file = $verify;
+		}
+
+		return [
+			CURLOPT_SSL_VERIFYPEER => true,
+			CURLOPT_SSL_VERIFYHOST => 2,
+			CURLOPT_CAINFO         => $ca_file,
+		];
 	}
 
 	/**

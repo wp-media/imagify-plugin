@@ -1,6 +1,7 @@
 <?php
 namespace Imagify\Media;
 
+use Imagify\Backup\Preview;
 use WP_Error;
 
 /**
@@ -170,7 +171,7 @@ class WP extends AbstractMedia {
 			return false;
 		}
 
-		return get_imagify_attachment_url( $this->get_raw_backup_path() );
+		return wpm_apply_filters_typed( '?object', 'imagify_container', null )->get( Preview::class )->get_url( 'wp', $this->get_id() );
 	}
 
 	/**

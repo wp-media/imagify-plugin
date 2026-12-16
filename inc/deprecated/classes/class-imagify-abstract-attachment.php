@@ -271,11 +271,29 @@ abstract class Imagify_Abstract_Attachment {
 	 * @return string|false
 	 */
 	public function get_backup_url() {
-		if ( ! $this->is_valid() ) {
+		if ( ! $this->is_valid() || 'wp' !== $this->get_context() ) {
 			return false;
 		}
 
-		return get_imagify_attachment_url( $this->get_raw_backup_path() );
+		return $this->get_backup_preview_url( 'wp' );
+	}
+
+	/**
+	 * Get the URL of the authenticated preview of the attachment backup.
+	 *
+	 * @access protected
+	 *
+	 * @param  string $preview_context Context of the preview: 'wp' or 'custom-folders'.
+	 * @return string|false
+	 */
+	protected function get_backup_preview_url( $preview_context ) {
+		$container = apply_filters( 'imagify_container', null );
+
+		if ( ! $container || ! method_exists( $container, 'get' ) ) {
+			return false;
+		}
+
+		return $container->get( \Imagify\Backup\Preview::class )->get_url( $preview_context, $this->id );
 	}
 
 	/**

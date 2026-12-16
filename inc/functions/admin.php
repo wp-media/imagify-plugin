@@ -307,11 +307,14 @@ function imagify_die( $message = null ) {
 		$message = imagify_translate_api_message( $message->get_error_message() );
 	}
 
-	if ( is_array( $message ) ) {
+	// Messages can carry text from the API response, which is untrusted.
+	if ( is_string( $message ) ) {
+		$message = imagify_kses_api_message( $message );
+	} elseif ( is_array( $message ) ) {
 		if ( ! empty( $message['error'] ) ) {
-			$message['error'] = imagify_translate_api_message( $message['error'] );
+			$message['error'] = imagify_kses_api_message( imagify_translate_api_message( $message['error'] ) );
 		} elseif ( ! empty( $message['detail'] ) ) {
-			$message['detail'] = imagify_translate_api_message( $message['detail'] );
+			$message['detail'] = imagify_kses_api_message( imagify_translate_api_message( $message['detail'] ) );
 		}
 	}
 
@@ -325,7 +328,7 @@ function imagify_die( $message = null ) {
 		} elseif ( ! empty( $message['detail'] ) ) {
 			$message = $message['detail'];
 		} else {
-			$message = reset( $message );
+			$message = imagify_kses_api_message( reset( $message ) );
 		}
 	}
 

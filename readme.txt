@@ -2,7 +2,7 @@
 Contributors: wp_rocket, imagify
 Tags: optimize images, image optimization, compress images, convert webp, convert AVIF
 Tested up to: 7.2
-Stable tag: 2.3.5
+Stable tag: 2.3.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -327,6 +327,25 @@ You can report any security bugs found in the source code of the site-reviews pl
 4. Other Media Page
 
 == Changelog ==
+= 2.3.6 =
+- Security: Improve validation of requests to and from Imagify API.
+- Security: Added capability checks to the Imagifybeat handler.
+- Enhancement: Media Library backups now go to a dedicated folder in uploads with a per-site name. Existing backups are moved there automatically, including on every site of a multisite network.
+- Enhancement: Backup folders are protected by server rules (.htaccess, web.config). Imagify checks that the server applies them, and on nginx, or when the rules are ignored, a notice gives the rules to add to the server configuration.
+- Enhancement: Backup previews are served only to logged-in users allowed to restore the media.
+- Enhancement: Next-gen (WebP/AVIF) images larger than the original are no longer kept by default. Use the `imagify_keep_large_next_gen` filter to keep them.
+- Fix: The next-gen generation progress bar now stays visible until it ends at n/n, followed by a "complete" message. It also starts updating right away.
+- Fix: Analytics consent is deleted when the plugin is uninstalled.
+- Fix: Site admins of a network-activated multisite regain the MCP abilities that act on their own site (optimize, restore, bulk optimize of the media library, status, next-gen generation). Custom folders, settings, account and stats stay network-admin only.
+- Fix: Restoring an ID that is neither an attachment nor a known custom-folder file through MCP now returns "Invalid media." for every caller, instead of a permission error.
+- Fix: The MCP Adapter migration notice now shows in the network admin.
+- Fix: Image uploads to the API no longer fail with "SSL certificate problem" on sites that set their own CA bundle.
+- Fix: A failed optimization no longer leaves a stray backup copy behind, and no longer deletes a backup that already existed.
+- Fix: The admin bar site icon is no longer rewritten into a `<picture>` tag.
+- Fix: Fatal error in the `<picture>` display when an `<img>` tag has a numeric attribute name.
+- Fix: Removed Chrome's "aria-hidden on a focused element" console warning.
+- Fix: A JavaScript error caused by a string being passed where a RegExp was expected in `sanitizeContext()`.
+
 = 2.3.5 =
 - Enhancement: Imagify no longer bundles the MCP Adapter. To keep using MCP, install the standalone MCP Adapter plugin; a dismissible notice guides existing MCP users.
 - Enhancement: Clearer Next-Gen display settings: rewrite rules are recommended for sites without a CDN, and the layout risks of `<picture>` tags are explained with a link to the documentation.
