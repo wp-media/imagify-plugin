@@ -19,10 +19,10 @@ class IsUsedByOtherAttachmentTest extends TestCase {
 	/**
 	 * Build a wpdb mock with table names.
 	 *
-	 * @return \Mockery\MockInterface
+	 * @return \wpdb&\Mockery\MockInterface
 	 */
 	private function wpdb() {
-		$wpdb           = Mockery::mock( 'wpdb' );
+		$wpdb           = Mockery::mock( \wpdb::class );
 		$wpdb->postmeta = 'wp_postmeta';
 		$wpdb->posts    = 'wp_posts';
 
