@@ -213,7 +213,8 @@ window.imagify = window.imagify || {};
 				settings.checkFocusTimer = w.setInterval( checkFocus, 10000 );
 			}
 
-			$( w ).on( 'unload.imagifybeat', function() {
+			// pagehide, not unload: unload is blocked by Permissions-Policy.
+			w.addEventListener( 'pagehide', function() {
 				// Don't connect anymore.
 				settings.suspend = true;
 
