@@ -1559,7 +1559,7 @@ abstract class AbstractProcess implements ProcessInterface {
 		$error_count = 0;
 
 		foreach ( $files as $file ) {
-			if ( 0 === strpos( $file['mime-type'], 'image/' ) ) {
+			if ( isset( $file['mime-type'] ) && is_string( $file['mime-type'] ) && 0 === strpos( $file['mime-type'], 'image/' ) ) {
 				$deleted = $this->delete_nextgen_file( $file['path'], $all_next_gen );
 
 				if ( is_wp_error( $deleted ) ) {
