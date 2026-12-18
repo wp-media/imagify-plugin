@@ -303,7 +303,20 @@ class Imagify_Settings {
 		}
 
 		if ( isset( $_POST['submit-goto-bulk'] ) ) {
-			$_REQUEST['_wp_http_referer'] = esc_url_raw( get_imagify_admin_url( 'files-bulk-optimization' ) );
+			/*
+			 * In the network admin, the bulk optimization page is only registered when custom folders can be
+			 * optimized and the user can bulk-optimize them (see Imagify_Views::add_network_menus()).
+			 * When it is not, keep the default redirect to the settings page.
+			 */
+			$can_redirect = ! imagify_is_active_for_network()
+				|| (
+					imagify_can_optimize_custom_folders()
+					&& imagify_get_context( 'custom-folders' )->current_user_can( 'bulk-optimize' )
+				);
+
+			if ( $can_redirect ) {
+				$_REQUEST['_wp_http_referer'] = esc_url_raw( get_imagify_admin_url( 'files-bulk-optimization' ) );
+			}
 		}
 
 		return $value;

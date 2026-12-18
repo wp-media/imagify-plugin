@@ -14,6 +14,18 @@ return [
 			],
 		],
 
+		'shouldNotRedirectToNetworkBulkPageWhenCustomFoldersBulkOptimizeIsDenied' => [
+			'config'   => [
+				'nonce'                             => 'imagify-options',
+				'submit_goto_bulk'                  => true,
+				'deny_custom_folders_bulk_optimize' => true,
+			],
+			'expected' => [
+				'redirect'         => 'upload.php?page=imagify-bulk-optimization',
+				'network_redirect' => null,
+			],
+		],
+
 		'shouldNotRedirectWithoutTheBulkButton' => [
 			'config'   => [
 				'nonce'            => 'imagify-options',
