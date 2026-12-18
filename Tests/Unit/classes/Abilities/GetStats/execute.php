@@ -26,6 +26,7 @@ class Test_Execute extends TestCase {
 	public function testFiresAbilityExecutedHook(): void {
 		$this->stubStatFunctions( 0, 0, 0, 0, 0.0 );
 		$this->stubFilesStatsMethods( 0, 0, 0, 0 );
+		$this->stubContext( true );
 		Actions\expectDone( 'imagify_mcp_ability_executed' )->once();
 
 		( new GetStats() )->execute();
@@ -37,6 +38,7 @@ class Test_Execute extends TestCase {
 	public function testReturnsCorrectStructure(): void {
 		$this->stubStatFunctions( 0, 0, 0, 0, 0.0 );
 		$this->stubFilesStatsMethods( 0, 0, 0, 0 );
+		$this->stubContext( true );
 
 		$result = ( new GetStats() )->execute();
 
@@ -51,6 +53,7 @@ class Test_Execute extends TestCase {
 	public function testWpContextContainsCorrectKeys(): void {
 		$this->stubStatFunctions( 10, 2, 5000, 4000, 20.0 );
 		$this->stubFilesStatsMethods( 0, 0, 0, 0 );
+		$this->stubContext( true );
 
 		$result = ( new GetStats() )->execute();
 
@@ -67,6 +70,7 @@ class Test_Execute extends TestCase {
 	public function testCustomFoldersContextContainsCorrectKeys(): void {
 		$this->stubStatFunctions( 0, 0, 0, 0, 0.0 );
 		$this->stubFilesStatsMethods( 5, 1, 8000, 6000 );
+		$this->stubContext( true );
 
 		$result = ( new GetStats() )->execute();
 
@@ -83,10 +87,41 @@ class Test_Execute extends TestCase {
 	public function testCustomFoldersSavingsPercentIsZeroWhenOriginalSizeIsZero(): void {
 		$this->stubStatFunctions( 0, 0, 0, 0, 0.0 );
 		$this->stubFilesStatsMethods( 0, 0, 0, 0 );
+		$this->stubContext( true );
 
 		$result = ( new GetStats() )->execute();
 
 		$this->assertSame( 0.0, $result['custom-folders']['savings_percent'] );
+	}
+
+	/**
+	 * Tests that the custom-folders key is left out, and its stats never read, when the user cannot use custom folders.
+	 */
+	public function testOmitsCustomFoldersWhenUserCannotOptimizeThem(): void {
+		$this->stubStatFunctions( 10, 2, 5000, 4000, 20.0 );
+		$this->stubContext( false );
+
+		$stats = Mockery::mock( 'alias:Imagify_Files_Stats' );
+		$stats->shouldNotReceive( 'count_optimized_files' );
+		$stats->shouldNotReceive( 'count_error_files' );
+		$stats->shouldNotReceive( 'get_original_size' );
+		$stats->shouldNotReceive( 'get_optimized_size' );
+
+		$result = ( new GetStats() )->execute();
+
+		$this->assertSame( [ 'wp' ], array_keys( $result ) );
+		$this->assertSame( 10, $result['wp']['count_optimized'] );
+	}
+
+	/**
+	 * Stub imagify_get_context() so the custom-folders context allows or denies the `optimize` capability.
+	 *
+	 * @param bool $allowed Whether the current user can use custom folders.
+	 */
+	private function stubContext( bool $allowed ): void {
+		$context = Mockery::mock();
+		$context->shouldReceive( 'current_user_can' )->with( 'optimize' )->andReturn( $allowed );
+		Functions\when( 'imagify_get_context' )->justReturn( $context );
 	}
 
 	/**

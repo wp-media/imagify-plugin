@@ -55,6 +55,11 @@ class RegisterAbilityTest extends TestCase {
 	 */
 	public function testStatsFieldsHaveCorrectTypes(): void {
 		$user_id = self::factory()->user->create( [ 'role' => 'administrator' ] );
+
+		if ( is_multisite() ) {
+			grant_super_admin( $user_id );
+		}
+
 		wp_set_current_user( $user_id );
 
 		$ability = wp_get_ability( 'imagify/get-stats' );
@@ -102,6 +107,11 @@ class RegisterAbilityTest extends TestCase {
 		$user_id = self::factory()->user->create( [
 			'role' => $has_permission ? 'administrator' : 'subscriber',
 		] );
+
+		if ( $has_permission && is_multisite() ) {
+			grant_super_admin( $user_id );
+		}
+
 		wp_set_current_user( $user_id );
 	}
 }
