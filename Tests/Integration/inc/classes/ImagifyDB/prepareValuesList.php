@@ -39,6 +39,25 @@ class Test_PrepareValuesList extends TestCase {
 	}
 
 	/**
+	 * Test that quote_string() escapes a value passed directly.
+	 *
+	 * @dataProvider providePaths
+	 *
+	 * @covers Imagify_DB::quote_string
+	 *
+	 * @param string $path The value to quote.
+	 */
+	public function testShouldEscapeValueWhenCalledDirectly( $path ) {
+		global $wpdb;
+
+		$quoted = Imagify_DB::quote_string( $path );
+		$result = $wpdb->get_col( "SELECT t.path FROM ( SELECT '" . esc_sql( $path ) . "' AS path ) AS t WHERE t.path = $quoted" );
+
+		$this->assertSame( '', $wpdb->last_error );
+		$this->assertSame( [ $path ], $result );
+	}
+
+	/**
 	 * Paths to test.
 	 *
 	 * @return array
