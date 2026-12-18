@@ -71,9 +71,16 @@ class DeleteNextgenFilesTest extends TestCase {
 	public function testShouldDeleteAttachmentPermanently() {
 		list( $id, $nextgen ) = $this->create_attachment();
 
+		$backup = ( new WP( $id ) )->get_media()->get_raw_backup_path();
+
+		wp_mkdir_p( dirname( $backup ) );
+		$this->write( $backup );
+		$this->assertFileExists( $backup );
+
 		$this->assertNotEmpty( wp_delete_attachment( $id, true ) );
 		$this->assertNull( get_post( $id ) );
 		$this->assertFileDoesNotExist( $nextgen );
+		$this->assertFileDoesNotExist( $backup );
 	}
 
 	/**
