@@ -380,17 +380,38 @@ class WP extends AbstractMedia {
 		$is_active_for_network = imagify_is_active_for_network();
 
 		foreach ( $sizes as $size => $size_data ) {
+			if ( ! is_array( $size_data ) || empty( $size_data['file'] ) || ! is_string( $size_data['file'] ) ) {
+				continue;
+			}
+
 			$all_sizes[ $size ] = [
 				'size'      => $size,
 				'path'      => $dir_path . $size_data['file'],
-				'width'     => $size_data['width'],
-				'height'    => $size_data['height'],
-				'mime-type' => $size_data['mime-type'],
+				'width'     => isset( $size_data['width'] ) ? (int) $size_data['width'] : 0,
+				'height'    => isset( $size_data['height'] ) ? (int) $size_data['height'] : 0,
+				'mime-type' => $this->get_size_mime_type( $size_data ),
 				'disabled'  => ! $is_active_for_network && isset( $disallowed_sizes[ $size ] ),
 			];
 		}
 
 		return $this->filter_media_files( $all_sizes );
+	}
+
+	/**
+	 * Get the mime type of a thumbnail, inferred from its file name when the metadata lacks it.
+	 *
+	 * @param array $size_data Size entry from the attachment metadata. Must contain a 'file' string.
+	 *
+	 * @return string The mime type, or an empty string if it cannot be determined.
+	 */
+	private function get_size_mime_type( array $size_data ): string {
+		if ( ! empty( $size_data['mime-type'] ) && is_string( $size_data['mime-type'] ) ) {
+			return $size_data['mime-type'];
+		}
+
+		$filetype = wp_check_filetype( $size_data['file'], $this->get_allowed_mime_types() );
+
+		return is_string( $filetype['type'] ) ? $filetype['type'] : '';
 	}
 
 	/**
