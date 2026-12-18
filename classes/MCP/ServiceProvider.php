@@ -96,7 +96,8 @@ class ServiceProvider extends AbstractServiceProvider {
 		$this->getContainer()->addShared( GetAccount::class );
 		$this->getContainer()->addShared( GetMediaStatus::class );
 		$this->getContainer()->addShared( GetNextgenCoverage::class )
-			->addArgument( OptimizedMediaWithoutNextGen::class );
+			->addArgument( OptimizedMediaWithoutNextGen::class )
+			->addArgument( Bulk::class );
 		$this->getContainer()->addShared( GetSettings::class );
 		$this->getContainer()->addShared( GetStats::class );
 		$this->getContainer()->addShared( OptimizeMedia::class );
