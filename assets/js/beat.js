@@ -213,7 +213,7 @@ window.imagify = window.imagify || {};
 				settings.checkFocusTimer = w.setInterval( checkFocus, 10000 );
 			}
 
-			// pagehide replaces unload, which Chrome blocks by permissions policy.
+			// pagehide, not unload: unload is blocked by Permissions-Policy.
 			w.addEventListener( 'pagehide', function() {
 				// Don't connect anymore.
 				settings.suspend = true;
