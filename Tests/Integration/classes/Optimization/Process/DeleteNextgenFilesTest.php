@@ -66,6 +66,43 @@ class DeleteNextgenFilesTest extends TestCase {
 	}
 
 	/**
+	 * Tests that the next-gen file of a size with an unknown mime type is deleted, and a non-image size is skipped.
+	 */
+	public function testShouldHandleSizesWithUnknownOrNonImageMimeType() {
+		list( $id )   = $this->create_attachment();
+		$uploads      = wp_upload_dir();
+		$base         = 'imagify-nextgen-unknown-' . uniqid();
+		$unknown_next = $uploads['basedir'] . '/' . $base . '-1.tiff.webp';
+		$pdf_next     = $uploads['basedir'] . '/' . $base . '-2.tiff.webp';
+
+		$this->write( $uploads['basedir'] . '/' . $base . '-1.tiff' );
+		$this->write( $unknown_next );
+		$this->write( $pdf_next );
+
+		$meta          = wp_get_attachment_metadata( $id );
+		$meta['sizes'] = [
+			'thumbnail' => [
+				'file'   => $base . '-1.tiff',
+				'width'  => 150,
+				'height' => 150,
+			],
+			'medium'    => [
+				'file'      => $base . '-2.tiff',
+				'width'     => 300,
+				'height'    => 300,
+				'mime-type' => 'application/pdf',
+			],
+		];
+		update_post_meta( $id, '_wp_attachment_metadata', $meta );
+
+		$this->write( $uploads['basedir'] . '/' . $base . '-2.tiff' );
+
+		$this->assertTrue( ( new WP( $id ) )->delete_nextgen_files( false, true ) );
+		$this->assertFileDoesNotExist( $unknown_next );
+		$this->assertFileExists( $pdf_next );
+	}
+
+	/**
 	 * Tests that permanently deleting such an attachment succeeds and cleans up.
 	 */
 	public function testShouldDeleteAttachmentPermanently() {
