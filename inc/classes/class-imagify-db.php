@@ -59,8 +59,7 @@ class Imagify_DB {
 	 * @return string        A comma separated list of values.
 	 */
 	public static function prepare_values_list( $values ) {
-		$values = esc_sql( (array) $values );
-		$values = array_map( [ __CLASS__, 'quote_string' ], $values );
+		$values = array_map( [ __CLASS__, 'quote_string' ], (array) $values );
 		return implode( ',', $values );
 	}
 
@@ -100,7 +99,7 @@ class Imagify_DB {
 		$current_len   = 0;
 
 		foreach ( array_values( $values ) as $value ) {
-			$rendered_len = strlen( self::quote_string( esc_sql( $value ) ) );
+			$rendered_len = strlen( self::quote_string( $value ) );
 			// +1 for the comma separator, except for the first value in a chunk.
 			$added_len = $current_chunk ? $rendered_len + 1 : $rendered_len;
 
@@ -125,6 +124,7 @@ class Imagify_DB {
 
 	/**
 	 * Wrap a value in quotes, unless it's an integer.
+	 * Non-numeric values are escaped with esc_sql().
 	 *
 	 * @since  1.6.13
 	 * @access public
@@ -134,7 +134,7 @@ class Imagify_DB {
 	 * @return int|string
 	 */
 	public static function quote_string( $value ) {
-		return is_numeric( $value ) ? $value : "'" . addcslashes( $value, "'" ) . "'";
+		return is_numeric( $value ) ? $value : "'" . esc_sql( $value ) . "'";
 	}
 
 	/**
