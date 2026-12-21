@@ -12,7 +12,7 @@ run, dispatch, or report — belongs to the pipeline, not to this file.
 | `REPO` | `wp-media/imagify-plugin` |
 | `SLUG` / `TEXT_DOMAIN` | `imagify` |
 | `BASE_BRANCH` | `develop` |
-| Protected branches | `develop`, `master` — never commit directly |
+| Protected branches | `develop`, `trunk` — never commit directly |
 | Branch naming | `<prefix>/<issue>-<slug>`; prefix `fix` (bugs), `enhancement` (features, incl. `feat` commits), `test` |
 | Test (full / unit / integration) | `composer run-tests` / `composer test-unit` / `composer test-integration` |
 | Test (one group) | `vendor/bin/phpunit --configuration Tests/Integration/phpunit.xml.dist --group <Name>` |
