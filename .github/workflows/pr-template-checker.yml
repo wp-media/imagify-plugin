@@ -9,6 +9,6 @@ jobs:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: wp-media/pr-checklist-action@master
+      - uses: wp-media/pr-checklist-action@c425f5cd28ca70bb03c3405b141ec5bb04ad83ea # master
         with:
           repo-token: "${{ secrets.PR_TEMPLATE_TOKEN }}"
