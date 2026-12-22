@@ -34,6 +34,11 @@ function imagify_cleanup_after_media_deletion( $process ) {
 		return;
 	}
 
+	// Another attachment (e.g. a translation copy) still uses these files: keep the backup and next-gen versions.
+	if ( ( new \Imagify\Media\SharedFile() )->is_used_by_other_attachment( (int) $process->get_media()->get_id() ) ) {
+		return;
+	}
+
 	/**
 	 * The optimization data will be automatically deleted by WP (post metas).
 	 * Delete the Nextgen versions and the backup file.
