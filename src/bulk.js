@@ -1113,15 +1113,22 @@ window.imagify = window.imagify || {};
             } );
 
             // Then generate the legend and insert it to your page somewhere.
-            legend = '<ul class="imagify-doughnut-legend">';
+            legend = d.createElement( 'ul' );
+            legend.className = 'imagify-doughnut-legend';
 
-            $.each( initData.labels, function( i, label ) {
-                legend += '<li><span style="background-color:' + initData.datasets[0].backgroundColor[ i ] + '"></span>' + label + '</li>';
+            initData.labels.forEach( function( label, i ) {
+                var item, swatch;
+
+                item = d.createElement( 'li' );
+                swatch = d.createElement( 'span' );
+                swatch.style.backgroundColor = initData.datasets[0].backgroundColor[ i ];
+                swatch.setAttribute( 'aria-hidden', 'true' );
+                item.appendChild( swatch );
+                item.appendChild( d.createTextNode( label ) );
+                legend.appendChild( item );
             } );
 
-            legend += '</ul>';
-
-            d.getElementById( 'imagify-overview-chart-legend' ).innerHTML = legend;
+            d.getElementById( 'imagify-overview-chart-legend' ).replaceChildren( legend );
         },
 
         /*
