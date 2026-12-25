@@ -1,4 +1,4 @@
-=== Imagify Image Optimization: Optimize Images | Compress & Convert to WebP/AVIF ===
+=== Imagify Image Optimization: Optimize Images | Compress & Convert WebP/AVIF ===
 Contributors: wp_rocket, imagify
 Tags: optimize images, image optimization, compress images, convert webp, convert AVIF
 Tested up to: 7.2
@@ -62,7 +62,7 @@ Watch the video and see for yourself why Imagify is the easiest image optimizer 
 
 === 💡 Why Optimize Images with Imagify? ===
 
-Imagify is an image optimizer built by the same team behind WP Rocket and focuses on delivering the best performance while saving you time, whether you are new to image optimization for WordPress or managing a large number of images across multiple websites. 
+Imagify is an image optimizer and WebP converter built by the same team behind WP Rocket and focuses on delivering the best performance while saving you time, whether you are new to image optimization for WordPress or managing a large number of images across multiple websites. 
 
 Imagify helps you compress and optimize images, convert them to WebP and AVIF, and easily improve performance, including PageSpeed scores and Core Web Vitals. You’ll make your images load quicker without spending time adjusting settings. 
 
@@ -80,9 +80,9 @@ __The part you’ll love the most:__ Imagify uses Smart Compression to automatic
 
 If you have many images, image optimization in bulk lets you optimize them all at once. The process runs in the background, so you can keep working while Imagify optimizes images for you. Original images are always preserved and can be restored at any time. 
 
-=== 🔄 Convert Images to WebP and AVIF ===
+=== 🔄 Convert WebP and AVIF ===
 
-In addition to resizing and compressing, with Imagify you can convert images to WebP and AVIF without upgrading, __as next-gen image conversion is included in all plans, including the free one.__)
+In addition to resizing and compressing, Imagify is a WebP converter and you can convert images to WebP and AVIF without upgrading, __as next-gen image conversion is included in all plans, including the free one.__)
 
 You can choose whether to generate WebP images, AVIF images, or both from the Imagify settings. Once enabled, Imagify creates next-gen versions of your images.  
 
@@ -140,7 +140,7 @@ Here’s what our users have to say about us after optimizing their images with 
 
 === 💰 Is Imagify Free? ===
 
-You can optimize for free 20MB of images (that’s about 200 images) every month. You can also convert to the next-gen WebP format for free.
+You can optimize for free 20MB of images (that’s about 200 images) every month, and convert them to WebP and AVIF formats for free.
 
 Need to compress more images? Have a look at our plans: [https://imagify.io/pricing](https://imagify.io/pricing)
 
