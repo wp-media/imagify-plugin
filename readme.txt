@@ -1,8 +1,8 @@
-=== Imagify Image Optimization: Optimize Images | Compress & Convert to WebP/AVIF ===
+=== Imagify Image Optimization: Optimize Images | Compress & Convert WebP/AVIF ===
 Contributors: wp_rocket, imagify
 Tags: optimize images, image optimization, compress images, convert webp, convert AVIF
-Tested up to: 7.1
-Stable tag: 2.3.5
+Tested up to: 7.2
+Stable tag: 2.3.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -62,7 +62,7 @@ Watch the video and see for yourself why Imagify is the easiest image optimizer 
 
 === 💡 Why Optimize Images with Imagify? ===
 
-Imagify is an image optimizer built by the same team behind WP Rocket and focuses on delivering the best performance while saving you time, whether you are new to image optimization for WordPress or managing a large number of images across multiple websites. 
+Imagify is an image optimizer and WebP converter built by the same team behind WP Rocket and focuses on delivering the best performance while saving you time, whether you are new to image optimization for WordPress or managing a large number of images across multiple websites. 
 
 Imagify helps you compress and optimize images, convert them to WebP and AVIF, and easily improve performance, including PageSpeed scores and Core Web Vitals. You’ll make your images load quicker without spending time adjusting settings. 
 
@@ -80,9 +80,9 @@ __The part you’ll love the most:__ Imagify uses Smart Compression to automatic
 
 If you have many images, image optimization in bulk lets you optimize them all at once. The process runs in the background, so you can keep working while Imagify optimizes images for you. Original images are always preserved and can be restored at any time. 
 
-=== 🔄 Convert Images to WebP and AVIF ===
+=== 🔄 Convert WebP and AVIF ===
 
-In addition to resizing and compressing, with Imagify you can convert images to WebP and AVIF without upgrading, __as next-gen image conversion is included in all plans, including the free one.__)
+In addition to resizing and compressing, Imagify is a WebP converter and you can convert images to WebP and AVIF without upgrading, __as next-gen image conversion is included in all plans, including the free one.__)
 
 You can choose whether to generate WebP images, AVIF images, or both from the Imagify settings. Once enabled, Imagify creates next-gen versions of your images.  
 
@@ -140,7 +140,7 @@ Here’s what our users have to say about us after optimizing their images with 
 
 === 💰 Is Imagify Free? ===
 
-You can optimize for free 20MB of images (that’s about 200 images) every month. You can also convert to the next-gen WebP format for free.
+You can optimize for free 20MB of images (that’s about 200 images) every month, and convert them to WebP and AVIF formats for free.
 
 Need to compress more images? Have a look at our plans: [https://imagify.io/pricing](https://imagify.io/pricing)
 
@@ -327,6 +327,25 @@ You can report any security bugs found in the source code of the site-reviews pl
 4. Other Media Page
 
 == Changelog ==
+= 2.3.6 =
+- Security: Improve validation of requests to and from Imagify API.
+- Security: Added capability checks to the Imagifybeat handler.
+- Enhancement: Media Library backups now go to a dedicated folder in uploads with a per-site name. Existing backups are moved there automatically, including on every site of a multisite network.
+- Enhancement: Backup folders are protected by server rules (.htaccess, web.config). Imagify checks that the server applies them, and on nginx, or when the rules are ignored, a notice gives the rules to add to the server configuration.
+- Enhancement: Backup previews are served only to logged-in users allowed to restore the media.
+- Enhancement: Next-gen (WebP/AVIF) images larger than the original are no longer kept by default. Use the `imagify_keep_large_next_gen` filter to keep them.
+- Fix: The next-gen generation progress bar now stays visible until it ends at n/n, followed by a "complete" message. It also starts updating right away.
+- Fix: Analytics consent is deleted when the plugin is uninstalled.
+- Fix: Site admins of a network-activated multisite regain the MCP abilities that act on their own site (optimize, restore, bulk optimize of the media library, status, next-gen generation). Custom folders, settings, account and stats stay network-admin only.
+- Fix: Restoring an ID that is neither an attachment nor a known custom-folder file through MCP now returns "Invalid media." for every caller, instead of a permission error.
+- Fix: The MCP Adapter migration notice now shows in the network admin.
+- Fix: Image uploads to the API no longer fail with "SSL certificate problem" on sites that set their own CA bundle.
+- Fix: A failed optimization no longer leaves a stray backup copy behind, and no longer deletes a backup that already existed.
+- Fix: The admin bar site icon is no longer rewritten into a `<picture>` tag.
+- Fix: Fatal error in the `<picture>` display when an `<img>` tag has a numeric attribute name.
+- Fix: Removed Chrome's "aria-hidden on a focused element" console warning.
+- Fix: A JavaScript error caused by a string being passed where a RegExp was expected in `sanitizeContext()`.
+
 = 2.3.5 =
 - Enhancement: Imagify no longer bundles the MCP Adapter. To keep using MCP, install the standalone MCP Adapter plugin; a dismissible notice guides existing MCP users.
 - Enhancement: Clearer Next-Gen display settings: rewrite rules are recommended for sites without a CDN, and the layout risks of `<picture>` tags are explained with a link to the documentation.

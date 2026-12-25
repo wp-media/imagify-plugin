@@ -79,9 +79,9 @@ $wrapper_class = isset( $notices[ $notice ] ) || isset( $plugins_list['wp-rocket
 								?>
 								<br/><strong id="backup-dir-is-writable" class="imagify-error<?php echo esc_attr( $backup_error_class ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'imagify_check_backup_dir_is_writable' ) ); ?>">
 									<?php
-									$backup_path = $this->filesystem->make_path_relative( get_imagify_backup_dir_path( true ) );
+									$uploads_path = $this->filesystem->make_path_relative( get_imagify_upload_basedir( true ) );
 									/* translators: %s is a file path. */
-									printf( esc_html__( 'The backup folder %s cannot be created or is not writable by the server, original images cannot be saved!', 'imagify' ), "<code>$backup_path</code>" ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+									printf( esc_html__( 'The Imagify backup folder in %s cannot be created or is not writable by the server, original images cannot be saved!', 'imagify' ), '<code>' . esc_html( $uploads_path ) . '</code>' );
 									?>
 								</strong>
 							</p>

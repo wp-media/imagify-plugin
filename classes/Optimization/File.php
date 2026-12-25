@@ -1,6 +1,7 @@
 <?php
 namespace Imagify\Optimization;
 
+use Imagify\Backup\Storage;
 use Imagify_Requirements;
 use WP_Error;
 
@@ -466,6 +467,12 @@ class File {
 			return new \WP_Error( 'backup_dir_not_writable', __( 'The backup directory is not writable.', 'imagify' ) );
 		}
 
+		$storage = $this->get_backup_storage();
+
+		if ( $storage ) {
+			$storage->ensure_rules_for_path( $backup_path );
+		}
+
 		$path = $backup_source && $this->filesystem->exists( $backup_source ) ? $backup_source : $this->path;
 
 		/**
@@ -490,7 +497,7 @@ class File {
 				__( 'The file could not be saved.', 'imagify' ),
 				[
 					'file_path'   => $this->filesystem->make_path_relative( $path ),
-					'backup_path' => $this->filesystem->make_path_relative( $backup_path ),
+					'backup_path' => $storage ? $storage->get_neutral_path( $backup_path ) : 'backup/' . basename( $backup_path ),
 				]
 			);
 		}
@@ -509,13 +516,28 @@ class File {
 					__( 'The file could not be saved.', 'imagify' ),
 					[
 						'file_path'   => $this->filesystem->make_path_relative( $scaled_path ),
-						'backup_path' => $this->filesystem->make_path_relative( $scaled_backup_path ),
+						'backup_path' => $storage ? $storage->get_neutral_path( $scaled_backup_path ) : 'backup/' . basename( $scaled_backup_path ),
 					]
 				);
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Get the backup storage service.
+	 *
+	 * @return Storage|null Null when the container is not available.
+	 */
+	private function get_backup_storage() {
+		$container = apply_filters( 'imagify_container', null );
+
+		if ( ! $container || ! method_exists( $container, 'get' ) ) {
+			return null;
+		}
+
+		return $container->get( Storage::class );
 	}
 
 	/**
