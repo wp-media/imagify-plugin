@@ -204,6 +204,18 @@ body[class*="_imagify-ngg-bulk-optimization"] .notice,
 	text-decoration: none;
 }
 
+@media (max-width: 600px) {
+	.imagify-welcome .imagify-title {
+		flex-direction: column;
+		align-items: flex-start;
+		padding-right: 50px;
+	}
+
+	.imagify-welcome .baseline {
+		margin: 12px 0 0;
+	}
+}
+
 /* Welcome columns */
 .imagify-columns [class^="col-"] img {
 	float: left;
