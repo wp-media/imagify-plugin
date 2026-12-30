@@ -38,7 +38,7 @@ defined( 'ABSPATH' ) || exit;
 </div>
 
 <!-- "What info will we collect?" modal -->
-<div id="imagify-analytics-info-modal" class="imagify-modal" aria-hidden="true" role="dialog">
+<div id="imagify-analytics-info-modal" class="imagify-modal" aria-hidden="true" role="dialog" aria-modal="true">
 	<div class="imagify-modal-content">
 		<button type="button" class="close-btn">
 			<i class="dashicons dashicons-no-alt" aria-hidden="true"></i>
