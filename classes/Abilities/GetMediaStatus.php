@@ -77,11 +77,11 @@ class GetMediaStatus extends AbstractAbility {
 						],
 						'original_size'      => [
 							'type'        => 'integer',
-							'description' => __( 'File size in bytes before optimization.', 'imagify' ),
+							'description' => __( 'File size in bytes of the full-size image before optimization.', 'imagify' ),
 						],
 						'optimized_size'     => [
 							'type'        => 'integer',
-							'description' => __( 'File size in bytes after optimization.', 'imagify' ),
+							'description' => __( 'File size in bytes of the full-size image after optimization, using the AVIF or WebP version when available. 0 when Imagify did not optimize the image.', 'imagify' ),
 						],
 						'webp_available'     => [
 							'type'        => 'boolean',
@@ -172,8 +172,10 @@ class GetMediaStatus extends AbstractAbility {
 
 		// get_original_size(false) falls back to the filesystem when no optimization data
 		// exists yet (unoptimized media), which avoids the 0-byte read from empty meta.
-		$original_size  = $wp_data->get_original_size( false );
-		$optimized_size = isset( $opt_data['stats']['optimized_size'] ) ? (int) $opt_data['stats']['optimized_size'] : 0;
+		$original_size = $wp_data->get_original_size( false );
+		// Same getter as the media library. Only for files Imagify optimized: for 'already_optimized' media,
+		// it would read a resized copy while original_size reads the unscaled upload.
+		$optimized_size = 'success' === $internal_status ? $wp_data->get_optimized_size( false ) : 0;
 
 		$webp_available = false;
 		$avif_available = false;
