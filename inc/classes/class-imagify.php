@@ -36,7 +36,8 @@ class Imagify {
 	private $headers = [];
 
 	/**
-	 * All (default) HTTP headers. They must not be modified once the class is instanciated, or it will affect any following HTTP calls.
+	 * All (default) HTTP headers. Read them with get_all_headers(), which keeps Authorization in step with the stored API key.
+	 * They must not be modified for a single call, or it will affect any following HTTP calls.
 	 *
 	 * @var array
 	 */
@@ -79,6 +80,27 @@ class Imagify {
 	}
 
 	/**
+	 * Get the default HTTP headers for the API key stored right now.
+	 *
+	 * The key can be saved after the client is created, in the same request.
+	 *
+	 * @return array
+	 */
+	private function get_all_headers() {
+		$api_key = get_imagify_option( 'api_key' );
+
+		if ( $api_key !== $this->api_key ) {
+			$this->api_key                      = $api_key;
+			$this->all_headers['Authorization'] = 'Authorization: token ' . $api_key;
+
+			// The cached account belongs to the previous key.
+			static::$user = null;
+		}
+
+		return $this->all_headers;
+	}
+
+	/**
 	 * Get your Imagify account infos.
 	 *
 	 * @since  1.6.5
@@ -86,6 +108,8 @@ class Imagify {
 	 * @return object
 	 */
 	public function get_user() {
+		$all_headers = $this->get_all_headers();
+
 		if ( empty( $this->api_key ) ) {
 			return new WP_Error( 'api_key_missing', __( 'API key required.', 'imagify' ) );
 		}
@@ -102,7 +126,7 @@ class Imagify {
 			return static::$user;
 		}
 
-		$this->headers = $this->all_headers;
+		$this->headers = $all_headers;
 		static::$user  = $this->http_call( 'users/me/', [ 'timeout' => 10 ] );
 
 		if ( is_wp_error( static::$user ) ) {
@@ -173,7 +197,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function update_user( $data ) {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call(
 			'users/me/',
@@ -228,7 +252,7 @@ class Imagify {
 
 		if ( ! isset( $api_version ) ) {
 			$this->headers = [
-				'Authorization' => $this->all_headers['Authorization'],
+				'Authorization' => $this->get_all_headers()['Authorization'],
 			];
 
 			$api_version = $this->http_call( 'version/', [ 'timeout' => 5 ] );
@@ -245,7 +269,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function get_public_info() {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call( 'public-info' );
 	}
@@ -261,7 +285,7 @@ class Imagify {
 	 */
 	public function upload_image( $data ) {
 		$this->headers = [
-			'Authorization' => $this->all_headers['Authorization'],
+			'Authorization' => $this->get_all_headers()['Authorization'],
 		];
 
 		return $this->http_call(
@@ -282,7 +306,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function fetch_image( $data ) {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call(
 			'fetch/',
@@ -301,7 +325,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function get_plans_prices() {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call( 'pricing/plan/' );
 	}
@@ -314,7 +338,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function get_all_prices() {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call( 'pricing/all/' );
 	}
@@ -328,7 +352,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function check_coupon_code( $coupon ) {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call( 'coupons/' . $coupon . '/' );
 	}
@@ -341,7 +365,7 @@ class Imagify {
 	 * @return object
 	 */
 	public function check_discount() {
-		$this->headers = $this->all_headers;
+		$this->headers = $this->get_all_headers();
 
 		return $this->http_call( 'pricing/discount/' );
 	}
