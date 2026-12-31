@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Imagify\Tests\Integration\classes\Abilities\GetMediaStatus;
 
+use Imagify\Optimization\Data\WP;
 use Imagify\Tests\Integration\TestCase;
 
 /**
@@ -89,6 +90,73 @@ class RegisterAbilityTest extends TestCase {
 		$this->assertGreaterThanOrEqual( 0, $result['optimized_size'] );
 		$this->assertIsBool( $result['webp_available'] );
 		$this->assertIsBool( $result['avif_available'] );
+	}
+
+	/**
+	 * The sizes must be the full-size figures the media library shows, not the total of all sizes.
+	 *
+	 * @dataProvider fullSizeFiguresData
+	 *
+	 * @param array $next_gen Next-gen full sizes, keyed by size name.
+	 * @param int   $expected Expected optimized size in bytes.
+	 */
+	public function testSizesShouldDescribeTheFullSizeFile( array $next_gen, int $expected ): void {
+		$attachment_id = self::factory()->attachment->create(
+			[
+				'file'           => '2026/08/full-size-figures.jpg',
+				'post_mime_type' => 'image/jpeg',
+			]
+		);
+		$file          = get_attached_file( $attachment_id );
+
+		// The full-size file on disk: like the media library, it is read when there is no next-gen version.
+		wp_mkdir_p( dirname( $file ) );
+		file_put_contents( $file, str_repeat( 'a', 150000 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$data  = new WP( $attachment_id );
+		$sizes = [
+			'full'      => 160000,
+			'thumbnail' => 40000,
+		] + $next_gen;
+
+		foreach ( $sizes as $size => $bytes ) {
+			$data->update_size_optimization_data(
+				$size,
+				[
+					'success'        => true,
+					'status'         => 'success',
+					'level'          => 2,
+					'original_size'  => 'thumbnail' === $size ? 50000 : 200000,
+					'optimized_size' => $bytes,
+				]
+			);
+		}
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$result = wp_get_ability( 'imagify/get-media-status' )->execute( [ 'media_id' => $attachment_id ] );
+
+		wp_delete_file( $file );
+
+		$this->assertSame( 200000, $result['original_size'] );
+		$this->assertSame( $expected, $result['optimized_size'] );
+	}
+
+	/**
+	 * Next-gen versions of the full size, and the figure to report for each set.
+	 */
+	public function fullSizeFiguresData(): array {
+		return [
+			'thumbnails only' => [ [], 150000 ],
+			'WebP'            => [ [ 'full@imagify-webp' => 120000 ], 120000 ],
+			'WebP and AVIF'   => [
+				[
+					'full@imagify-webp' => 120000,
+					'full@imagify-avif' => 100000,
+				],
+				100000,
+			],
+		];
 	}
 
 	/**

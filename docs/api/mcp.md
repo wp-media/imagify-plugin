@@ -461,8 +461,8 @@ Registered by `Imagify\Abilities\GetMediaStatus`. Returns the optimization statu
 |-------|------|-------------|
 | `status` | `"success"` \| `"error"` \| `"unoptimized"` | Optimization status. `"success"` covers both optimized and already-optimized states; `"unoptimized"` means no optimization data exists yet. |
 | `optimization_level` | integer \| null | 0 = lossless, 1 = aggressive, 2 = ultra. `null` when not yet optimized. |
-| `original_size` | integer | File size in bytes before optimization (reads from filesystem when no optimization data exists). |
-| `optimized_size` | integer | File size in bytes after optimization. `0` when not yet optimized. |
+| `original_size` | integer | File size in bytes of the full-size image before optimization (reads from filesystem when no optimization data exists). |
+| `optimized_size` | integer | File size in bytes of the full-size image after optimization, using the AVIF or WebP version when available. It is not the total of all sizes. `0` when Imagify did not optimize the image (unoptimized, already optimized or error), or when the file cannot be read. |
 | `webp_available` | boolean | `true` when a WebP version of the full-size image has been generated. |
 | `avif_available` | boolean | `true` when an AVIF version of the full-size image has been generated. |
 | `error_message` | string \| null | Human-readable error message when `status` is `"error"`. `null` otherwise. |

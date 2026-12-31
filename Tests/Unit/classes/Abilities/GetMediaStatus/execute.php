@@ -35,15 +35,17 @@ class Test_Execute extends TestCase {
 	 * @param int   $original_size_bytes Value returned by get_original_size(false).
 	 *                                   For unoptimized media this comes from the filesystem;
 	 *                                   for optimized media it is sizes.full.original_size.
+	 * @param int   $optimized_size_bytes Value returned by get_optimized_size(false).
 	 * @return GetMediaStatus
 	 */
-	private function make_ability( array $opt_data, int $original_size_bytes = 0 ): GetMediaStatus {
+	private function make_ability( array $opt_data, int $original_size_bytes = 0, int $optimized_size_bytes = 0 ): GetMediaStatus {
 		// Simulate an existing attachment so the get_post() guard passes.
 		Functions\when( 'get_post' )->justReturn( true );
 
 		$wp_mock = $this->createMock( WP::class );
 		$wp_mock->method( 'get_optimization_data' )->willReturn( $opt_data );
 		$wp_mock->method( 'get_original_size' )->with( false )->willReturn( $original_size_bytes );
+		$wp_mock->method( 'get_optimized_size' )->with( false )->willReturn( $optimized_size_bytes );
 
 		return new class( $wp_mock ) extends GetMediaStatus {
 			/**
@@ -168,7 +170,7 @@ class Test_Execute extends TestCase {
 		];
 
 		// Simulate the filesystem fallback returning the real file size.
-		$ability = $this->make_ability( $opt_data, 512000 );
+		$ability = $this->make_ability( $opt_data, 512000, 512000 );
 		$result  = $ability->execute( [ 'media_id' => 42 ] );
 
 		$this->assertSame( 'unoptimized', $result['status'] );
@@ -213,20 +215,20 @@ class Test_Execute extends TestCase {
 				],
 			],
 			'stats'   => [
-				'original_size'  => 250000,
-				'optimized_size' => 190000,
-				'percent'        => 24.00,
+				'original_size'  => 450000,
+				'optimized_size' => 310000,
+				'percent'        => 31.11,
 			],
 		];
 
 		// get_original_size(false) reads sizes.full.original_size for optimized media.
-		$ability = $this->make_ability( $opt_data, 200000 );
+		$ability = $this->make_ability( $opt_data, 200000, 120000 );
 		$result  = $ability->execute( [ 'media_id' => 42 ] );
 
 		$this->assertSame( 'success', $result['status'] );
 		$this->assertSame( 1, $result['optimization_level'] );
 		$this->assertSame( 200000, $result['original_size'] );
-		$this->assertSame( 190000, $result['optimized_size'] );
+		$this->assertSame( 120000, $result['optimized_size'] );
 		$this->assertTrue( $result['webp_available'] );
 		$this->assertFalse( $result['avif_available'] );
 		$this->assertNull( $result['error_message'] );
@@ -242,17 +244,19 @@ class Test_Execute extends TestCase {
 			'level'   => 0,
 			'sizes'   => [],
 			'stats'   => [
-				'original_size'  => 100000,
-				'optimized_size' => 100000,
+				'original_size'  => 0,
+				'optimized_size' => 0,
 				'percent'        => 0,
 			],
 		];
 
-		$ability = $this->make_ability( $opt_data, 100000 );
+		$ability = $this->make_ability( $opt_data, 100000, 100000 );
 		$result  = $ability->execute( [ 'media_id' => 42 ] );
 
 		$this->assertSame( 'success', $result['status'] );
 		$this->assertSame( 0, $result['optimization_level'] );
+		// Imagify did not optimize the file, so there is no "after" figure.
+		$this->assertSame( 0, $result['optimized_size'] );
 	}
 
 	/**
@@ -311,16 +315,17 @@ class Test_Execute extends TestCase {
 			'level'   => false,
 			'sizes'   => [],
 			'stats'   => [
-				'original_size'  => 0,
-				'optimized_size' => 0,
+				'original_size'  => 50000,
+				'optimized_size' => 40000,
 				'percent'        => 0,
 			],
 		];
 
-		$ability = $this->make_ability( $opt_data, 0 );
+		$ability = $this->make_ability( $opt_data, 200000, 200000 );
 		$result  = $ability->execute( [ 'media_id' => 42 ] );
 
 		$this->assertSame( 'error', $result['status'] );
+		$this->assertSame( 0, $result['optimized_size'] );
 		$this->assertNull( $result['optimization_level'] );
 		$this->assertSame( 'API quota exceeded', $result['error_message'] );
 	}
